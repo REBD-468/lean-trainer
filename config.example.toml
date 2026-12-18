@@ -1,0 +1,22 @@
+# lean-trainer 配置示例。复制为 lean-trainer.toml（放在当前目录）
+# 或用 `lean-trainer init` 自动生成到用户数据目录。
+# Windows 路径请用正斜杠 /，或写成 '单引号字面量' 以免反斜杠被转义。
+
+# 一个能 `import Mathlib` 的 Lake 项目根目录（含 lakefile.toml / lakefile.lean）
+lean_project = "C:/lean/practice"
+
+# lake 可执行文件。留空则在 PATH 中查找；elan 默认装在 ~/.elan/bin/lake(.exe)
+lake = ""
+
+# 练习文件生成到 lean_project 下的这个子目录
+exercise_dir = "Exercises"
+
+# 单次编译超时（秒）。首次 import Mathlib 较慢，建议 >= 120
+timeout_sec = 300
+
+# 题库与进度存放位置。留空 = 用户数据目录（Windows: %APPDATA%/lean-trainer）
+# 想在多台电脑间同步“练习进度”，可指向 OneDrive / 坚果云 等同步盘
+data_dir = ""
+
+# 生成练习文件后自动用 VS Code 打开（需要 `code` 在 PATH 中）
+open_with_code = true

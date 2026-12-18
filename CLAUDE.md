@@ -1,0 +1,47 @@
+# CLAUDE.md — 给 Claude Code 的项目说明
+
+本项目在**多台电脑**上用 Claude Code 开发。仓库是唯一的同步渠道：每次会话开始先拉取、读进度；结束前更新进度并推送。
+
+## 会话开始（必做）
+
+1. `git pull --ff-only`（SessionStart hook 会自动执行；失败时手动处理冲突后再继续）
+2. 读 `docs/PROGRESS.md`：看“当前状态”“下一步”“设备备注”
+3. 跑一次 `pytest -q`，确认在这台机器上是绿的
+
+## 会话结束（必做）
+
+运行 `/handoff`（见 `.claude/commands/handoff.md`），它会：更新 `docs/PROGRESS.md` → 跑测试 → 提交 → 推送。
+不要把未提交的改动留在某一台电脑上；做到一半也要提交（可以用 `wip:` 前缀）。
+
+## 硬性约束
+
+- **运行时不得依赖任何大模型或网络服务。** 判题只靠本机 Lean；提示、报错解释、变式题都来自题库数据和规则。Claude 只参与开发和编写题库，不进入最终 app 的执行路径。不要引入 LLM SDK 或 API 调用。
+- 零第三方运行时依赖（仅 Python 3.11+ 标准库）；测试依赖 pytest。
+- Windows 原生是一等公民：路径用 `pathlib`，子进程用列表参数、不用 `shell=True`，文件读写显式 `encoding="utf-8"`。
+- 个人数据（配置、bank.json、progress.json）不进仓库。
+
+## 结构
+
+```
+src/lean_trainer/
+  cli.py            命令行（init/doctor/import/list/next/start/reset/check/hint/solution/progress/remove-set）
+  config.py         配置查找与生成
+  model.py          Problem 数据模型、陈述拆分、共享定义选择
+  importers/        lean_annotated.py（格式1）、markdown.py（格式3）
+  runner.py         调用 `lake env lean`，解析输出与 #print axioms
+  judge.py          判题三规则 + 导入校验
+  safety.py         导入前的危险写法扫描（不是沙箱）
+  errors.py         报错 → 中文解释；规则在 data/errors.toml
+  store.py          bank.json / progress.json
+problems/core/      自带 20 题（格式1）
+examples/           格式3 示例讲义
+tests/              pytest；fake_lake.py 模拟 Lean 输出，CI 不需要装 Lean
+docs/FORMAT.md      题目格式说明
+docs/PROGRESS.md    开发进度（多设备交接用）
+```
+
+## 开发约定
+
+- 改导入器或判题逻辑时，同步更新 `docs/FORMAT.md` 和测试。
+- `problems/core` 里的参考证明**没有在真实 Lean 上验证过**的，要在 PROGRESS.md 的“待验证”里记录；在装有 Lean 的机器上跑 `lean-trainer import problems/core --replace` 验证后更新状态。
+- 提交信息用中文或英文均可，前缀：`feat:` `fix:` `docs:` `test:` `problems:` `wip:`。

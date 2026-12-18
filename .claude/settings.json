@@ -1,0 +1,14 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "git pull --ff-only --quiet && echo \"[sync] 已拉取最新代码。请先阅读 docs/PROGRESS.md\" || echo \"[sync] git pull 失败：可能有本地未提交改动或分叉，请先处理再开始工作\""
+          }
+        ]
+      }
+    ]
+  }
+}

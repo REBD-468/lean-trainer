@@ -1,0 +1,39 @@
+"""测试用的假 lake：模拟 `lake env lean <file>` 的输出格式，不需要真的安装 Lean。
+
+规则：含 sorry → 警告 + sorryAx；含 BAD → unknown identifier 错误；含 NONLIN → linarith failed。
+"""
+
+import re
+import sys
+
+sys.stdout.reconfigure(encoding="utf-8")
+
+args = sys.argv[1:]
+if args[:2] == ["env", "lean"] and len(args) >= 3 and args[2] == "--version":
+    print("Lean (version 4.99.0, fake)")
+    sys.exit(0)
+if args[:2] != ["env", "lean"] or len(args) < 3:
+    print("fake lake: unsupported", args, file=sys.stderr)
+    sys.exit(2)
+
+path = args[2]
+src = open(path, encoding="utf-8").read()
+clean = re.sub(r"/-.*?-/", lambda m: "\n" * m.group(0).count("\n"), src, flags=re.S)
+clean = re.sub(r"--[^\n]*", "", clean)
+lines = clean.splitlines()
+failed = False
+uses_sorry = False
+for i, ln in enumerate(lines, 1):
+    if re.search(r"\bsorry\b", ln):
+        uses_sorry = True
+        print(f"{path}:{i}:8: warning: declaration uses 'sorry'")
+    if "BAD" in ln:
+        failed = True
+        print(f"{path}:{i}:2: error(lean.unknownIdentifier): unknown identifier 'BAD'")
+    if "NONLIN" in ln:
+        failed = True
+        print(f"{path}:{i}:2: error: linarith failed to find a contradiction\ncase a\nx : ℝ\n⊢ False")
+for m in re.finditer(r"#print axioms (\S+)", clean):
+    ax = "propext, sorryAx" if uses_sorry else "propext, Classical.choice, Quot.sound"
+    print(f"'{m.group(1)}' depends on axioms: [{ax}]")
+sys.exit(1 if failed else 0)

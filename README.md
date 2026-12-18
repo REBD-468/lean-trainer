@@ -1,0 +1,109 @@
+# lean-trainer
+
+离线的 Lean 4 数学形式化练习器。出题、用**你电脑上的 Lean** 判题、分级提示、记录进度。
+
+- **运行时不需要任何大模型**：判题由 Lean 编译器完成，提示和报错解释来自预先写好的题库与规则。
+- **自己指定 Lean 位置**：在配置里写明 Lake 项目和 `lake` 可执行文件路径。
+- **可导入题目**：Lean 脚本（格式 1）或 Markdown 讲义（格式 3），导入时自动用 Lean 校验。
+- **Windows 原生可用**：纯 Python 标准库，零第三方依赖。
+
+自带 20 道题，按“基础陈述 → 不等式与归纳 → 数列极限 → 导数压轴”四层递进。
+
+## 准备
+
+1. **Python 3.11+**
+2. **Lean 4 + Mathlib 项目**（Windows 上在 PowerShell 中操作）：
+   - 安装 elan：参见 https://lean-lang.org/install/
+   - 新建一个带 Mathlib 的项目并下载编译缓存：
+     ```
+     lake new practice math
+     cd practice
+     lake exe cache get
+     lake build
+     ```
+3. **VS Code + lean4 插件**（写证明时看实时目标，强烈推荐）
+
+## 一键初始化（Windows）
+
+在项目根目录运行（`C:/lean/practice` 换成你的 Lean 项目路径）：
+
+```
+setup.cmd C:/lean/practice
+```
+
+脚本依次执行：
+
+1. **创建 GitHub 公开仓库并推送**（需要 [GitHub CLI](https://cli.github.com/)；未登录会引导 `gh auth login`）
+2. 检查 Python 3.11+，`pip install -e .`
+3. 生成配置（可加 `-Lake C:/Users/你/.elan/bin/lake.exe` 指定 lake）
+4. **Lean 诊断一**：`lean-trainer doctor` → `logs/doctor.log`
+5. **Lean 诊断二**：导入并用真机 Lean 校验自带题库 → `logs/import.log`
+
+可选参数：`-RepoName 名字`（默认 lean-trainer）、`-SkipGitHub`（只重跑诊断）、`-SkipDiagnostics`。
+也可以直接用 PowerShell：`powershell -ExecutionPolicy Bypass -File scripts\setup.ps1 -LeanProject C:/lean/practice`
+
+## 手动安装
+
+```
+git clone https://github.com/<你的用户名>/lean-trainer.git
+cd lean-trainer
+pip install -e .
+```
+
+## 快速开始
+
+```
+lean-trainer init --lean-project C:/lean/practice     # 生成配置（可加 --lake 指定 lake.exe）
+lean-trainer doctor                                   # 检查 lake / Lean / Mathlib
+lean-trainer import problems/core                     # 导入自带题库（会逐题用 Lean 校验）
+lean-trainer next                                     # 生成下一题的练习文件并用 VS Code 打开
+lean-trainer check                                    # 写完证明后判题
+lean-trainer hint                                     # 卡住了：逐级显示提示 L1 → L2 → L3
+lean-trainer progress                                 # 查看进度与常犯错误
+```
+
+其他命令：`list`、`start <编号>`、`reset`（重新生成练习文件）、`solution`（看参考证明，会记录）、`remove-set <题集>`。
+
+## 判题规则
+
+三条全部满足才算通过：
+
+1. 陈述未被修改（练习文件里 `:= by` 之前的内容与题库一致）；
+2. 编译没有 error，也没有 `declaration uses 'sorry'`；
+3. `#print axioms` 只含标准公理（`propext`、`Classical.choice`、`Quot.sound`），不含 `sorryAx`。
+
+## 配置
+
+见 [config.example.toml](config.example.toml)。查找顺序：`--config` 参数 → 环境变量 `LEAN_TRAINER_CONFIG` → 当前目录 `lean-trainer.toml` → 用户数据目录（Windows：`%APPDATA%/lean-trainer/config.toml`）。
+
+想在多台电脑之间同步**练习进度**，把 `data_dir` 指向 OneDrive / 坚果云等同步盘即可（题库 `bank.json` 和进度 `progress.json` 都在里面）。
+
+## 编写与导入题目
+
+两种格式，详见 [docs/FORMAT.md](docs/FORMAT.md)：
+
+- **格式 1：Lean 脚本 + 注释标记**。文件本身就是能编译的 Lean，写题时可以在 VS Code 里实时检查。参考 `problems/core/`。
+- **格式 3：Markdown 讲义**。`### 2.3 标题 ★★` 加 ```lean 代码块即可。参考 `examples/sample_handout.md`。
+
+```
+lean-trainer import 我的题目.lean --set 第二章
+lean-trainer import 讲义.md
+lean-trainer import 某个目录/          # 递归导入 .lean 和 .md
+```
+
+### ⚠ 安全提醒
+
+Lean 文件在**编译时就能执行代码**（例如 `#eval` 读写文件、启动程序）。导入别人的题目脚本等于在你电脑上运行别人的代码。导入器会拦截 `#eval`、`run_cmd`、`IO.`、`axiom` 等明显写法（需要 `--allow-unsafe` 才放行），但这**不是沙箱**。来源不明的脚本请先打开看一遍。
+
+## 开发
+
+```
+pip install -e ".[dev]"
+pytest
+```
+
+测试用 `tests/fake_lake.py` 模拟 Lean 的输出格式，不需要安装 Lean。开发进度与路线图见 [docs/PROGRESS.md](docs/PROGRESS.md)。
+
+## 许可
+
+MIT

@@ -1,0 +1,110 @@
+# Lean 报错 → 中文解释。按顺序匹配，第一条命中即用。
+# pattern 是正则（忽略大小写，. 可匹配换行）。可在数据目录放 errors.toml 追加自己的规则（优先生效）。
+
+[[rule]]
+id = "unknown-identifier"
+pattern = "unknown (identifier|constant)"
+explain = "Lean 不认识这个名字：可能拼错了，或者 Mathlib 把这个引理改名/挪位置了，也可能缺少 import / open。"
+suggest = "用 `exact?` 或 `apply?` 让 Lean 帮你找合适的引理；用 `#check 名字` 确认名字是否存在；也可以在 https://loogle.lean-lang.org 按类型搜索。"
+
+[[rule]]
+id = "unsolved-goals"
+pattern = "unsolved goals"
+explain = "证明写完了，但还有目标没有关闭。报错下面列出的 ⊢ 就是剩下要证的东西。"
+suggest = "把光标放到最后一行看 Infoview 中的剩余目标；常见收尾策略：`linarith`、`nlinarith`、`ring`、`simp`、`omega`、`norm_num`、`exact h`。"
+
+[[rule]]
+id = "linarith-failed"
+pattern = "linarith failed"
+explain = "linarith 只会做线性组合，目标或假设里有乘积/平方这类非线性项时它找不到证明。"
+suggest = "换成 `nlinarith`，并把关键的非负事实喂给它，例如 `nlinarith [sq_nonneg (x - y), mul_pos ha hb]`；或者先 `have` 出需要的中间不等式。"
+
+[[rule]]
+id = "nlinarith-failed"
+pattern = "nlinarith failed|positivity failed"
+explain = "自动化没找到证明，通常是缺少关键的辅助不等式。"
+suggest = "想清楚纸笔证明里用到的那个平方或乘积，把它写进提示列表：`nlinarith [sq_nonneg (...), ...]`；必要时拆成几个 `have`。"
+
+[[rule]]
+id = "omega-failed"
+pattern = "omega could not prove|omega failed"
+explain = "omega 只处理整数/自然数上的线性算术（含 % 和 / 常数），遇到乘法变量、幂或实数就无能为力。"
+suggest = "检查目标是否含 `n * m`、`n ^ 2` 或 ℝ；非线性的 ℕ 目标试 `nlinarith` 或 `ring_nf` 后再用；也可以先 `have` 把幂展开成具体数字。"
+
+[[rule]]
+id = "ring-failed"
+pattern = "ring failed|ring_nf failed|Try this: ring_nf"
+explain = "ring 只证明交换环里的恒等式。目标两边不是同一个多项式，或者含有除法/减法截断（ℕ）、不等式。"
+suggest = "确认目标确实是等式；ℕ 上有减法时先转到 ℤ 或证明不截断；有除法时先 `field_simp` 再 `ring`。"
+
+[[rule]]
+id = "type-mismatch"
+pattern = "type mismatch"
+explain = "你给出的项的类型和期望的类型不一致。报错里会列出“has type”（实际）和“expected”（期望）。"
+suggest = "对比两种类型的差别：常见是 ℕ 与 ℝ 的强制转换（用 `push_cast`、`exact_mod_cast`）、`a < b` 与 `b > a` 的写法、或者参数顺序不对。"
+
+[[rule]]
+id = "application-type-mismatch"
+pattern = "application type mismatch"
+explain = "给函数或引理传参时，某个参数的类型不对。"
+suggest = "用 `#check 引理名` 看它需要哪些参数、顺序如何；隐式参数可以用 `(x := ...)` 命名传入。"
+
+[[rule]]
+id = "rewrite-failed"
+pattern = "did not find instance of the pattern|motive is not type correct|rewrite failed"
+explain = "rw 在目标里找不到要改写的那个式子（形式必须逐字匹配，包括括号和强制转换）。"
+suggest = "看清 Infoview 中目标的精确形式；可能需要先 `simp only [...]`/`ring_nf` 整理，或用 `rw [← h]` 反向改写；在假设里改写用 `rw [h] at h'`。"
+
+[[rule]]
+id = "simp-no-progress"
+pattern = "simp made no progress|simp failed"
+explain = "simp 没能化简目标：给的引理不适用，或目标已经是 simp 能处理的最简形式。"
+suggest = "检查传给 simp 的引理名；改用 `simp only [定义名]` 精确展开；或换 `norm_num`、`decide`。"
+
+[[rule]]
+id = "already-declared"
+pattern = "has already been declared"
+explain = "这个名字已经被定义过了（可能和 Mathlib 里的名字或同文件里的另一个定义重名）。"
+suggest = "给定理换个名字，例如加上 `ex_` 前缀。"
+
+[[rule]]
+id = "unexpected-token"
+pattern = "unexpected token|expected term|unknown tactic|expected ':='"
+explain = "语法错误：Lean 在这里读到了它没预料到的符号。"
+suggest = "检查缩进（策略块里每行缩进要一致）、括号是否成对、是否漏了 `by`、中文全角符号（，：（））是否混进了代码。"
+
+[[rule]]
+id = "failed-synthesize"
+pattern = "failed to synthesize"
+explain = "Lean 找不到需要的类型类实例，常见于类型没写清楚（例如数字被当成 ℕ 而你需要 ℝ）。"
+suggest = "给数字加类型标注，例如 `(3 : ℝ)`；检查变量的类型声明。"
+
+[[rule]]
+id = "nat-sub"
+pattern = "Nat.sub|truncat"
+explain = "ℕ 上的减法会截断（3 - 5 = 0），很多实数上成立的变形在 ℕ 上不成立。"
+suggest = "先证明被减数不小于减数（`Nat.sub_add_cancel` 等），或把问题转到 ℤ/ℝ 上（`push_cast`、`Int.ofNat`）。"
+
+[[rule]]
+id = "induction-motive"
+pattern = "index in target's type is not a variable|motive is not type correct"
+explain = "归纳时目标依赖于被归纳的变量的方式不合适。"
+suggest = "先 `revert` 相关假设再归纳；从非 0 起点的归纳用 `Nat.le_induction`。"
+
+[[rule]]
+id = "deterministic-timeout"
+pattern = "deterministic timeout|maximum recursion depth|heartbeats"
+explain = "某个策略算得太久被 Lean 中止了（常见于 nlinarith 提示太多、simp 循环改写）。"
+suggest = "减少 nlinarith 的提示项、把证明拆成几个 have；检查 simp 引理是否互相循环。"
+
+[[rule]]
+id = "sorry"
+pattern = "declaration uses 'sorry'"
+explain = "证明里还有 sorry，这道题还没完成。"
+suggest = "找到 sorry 所在位置，把光标放上去查看那里的目标。"
+
+[[rule]]
+id = "lake-env"
+pattern = "unknown package|could not find|lakefile|no such file|object file .* does not exist|unknown module prefix"
+explain = "lake 没能正确加载项目或 Mathlib：可能 lean_project 路径不对、项目还没构建、或缺少 Mathlib 缓存。"
+suggest = "在 lean_project 目录运行 `lake exe cache get` 和 `lake build`，然后用 `lean-trainer doctor` 检查。"
