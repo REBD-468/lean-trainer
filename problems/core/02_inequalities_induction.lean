@@ -37,14 +37,16 @@ theorem ex_cauchy_schwarz_two (a b x y : ℝ) :
 @desc 对所有 n ≥ 4，n² ≤ 2ⁿ。
 @hint1 归纳不能从 0 开始（n = 3 时 9 > 8）。起点 n = 4：16 ≤ 16。
 @hint2 用 `induction n, hn using Nat.le_induction` 从 4 启动归纳。
-@hint3 归纳步目标是 (k+1)² ≤ 2^(k+1)。先 `rw [pow_succ]` 把右边变成 2^k * 2，再 `nlinarith [ih, hk]`。
+@hint3 把归纳步拆成链：先 `have h1 : (k + 1) ^ 2 ≤ 2 * k ^ 2 := by nlinarith`，再用 `calc` 接上 `2 * k ^ 2 ≤ 2 * 2 ^ k`（由 ih，`linarith`）和 `2 * 2 ^ k = 2 ^ (k + 1)`（`ring`）。注意别用 `rw [pow_succ]`：它会先改写左边的 (k+1)^2。
 -/
 theorem ex_sq_le_two_pow (n : ℕ) (hn : 4 ≤ n) : n ^ 2 ≤ 2 ^ n := by
   induction n, hn using Nat.le_induction with
   | base => norm_num
   | succ k hk ih =>
-    rw [pow_succ]
-    nlinarith [ih, hk]
+    have h1 : (k + 1) ^ 2 ≤ 2 * k ^ 2 := by nlinarith
+    calc (k + 1) ^ 2 ≤ 2 * k ^ 2 := h1
+      _ ≤ 2 * 2 ^ k := by linarith
+      _ = 2 ^ (k + 1) := by ring
 
 /-! @problem 2.4
 @title 奇数和公式
