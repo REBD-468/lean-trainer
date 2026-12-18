@@ -9,3 +9,12 @@ dist/
 lean-trainer.toml
 .lean-trainer/
 logs/
+# Lean 项目文件（本机测试用，不进仓库）
+.lake/
+lake-manifest.json
+lakefile.toml
+lean-toolchain
+Main.lean
+MathProof.lean
+MathProof/
+*.zip
