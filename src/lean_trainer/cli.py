@@ -148,7 +148,7 @@ def cmd_import(args) -> int:
     rules = load_rules(cfg.data_dir / "errors.toml")
     files = expand_paths([Path(p) for p in args.paths])
     if not files:
-        _out("没有找到可导入的文件（支持 .lean / .md）。")
+        _out("没有找到可导入的文件（支持 .lean / .json / .yaml / .md）。")
         return 1
     added = skipped = failed = 0
     for f in files:
@@ -373,6 +373,60 @@ def cmd_progress(args) -> int:
     return 0
 
 
+def cmd_export(args) -> int:
+    from . import exporters
+
+    _, bank, _ = _ctx(args)
+    sets = bank.sets()
+    if not sets:
+        _out("题库是空的，没有可导出的题目。")
+        return 1
+    chosen = args.set or []
+    for s in chosen:
+        if s not in sets:
+            _out(f"✗ 题库里没有题集 {s}。现有题集：{', '.join(sets)}")
+            return 1
+    chosen = chosen or sets
+    problems = [p for p in bank.bases() if p.problem_set in chosen]
+    out = Path(args.output)
+
+    if args.format in ("json", "yaml"):
+        if len(chosen) > 1:
+            _out(f"✗ JSON/YAML 一次导出一个题集，请用 --set 指定（现有：{', '.join(chosen)}）")
+            return 1
+        data = exporters.to_data(problems, chosen[0])
+        try:
+            text = exporters.dump_json(data) if args.format == "json" else exporters.dump_yaml(data)
+        except RuntimeError as e:
+            _out(f"✗ {e}")
+            return 1
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text, encoding="utf-8", newline="\n")
+        _out(f"✓ 已导出 {len(problems)} 道题到 {out}（可用 lean-trainer import 再导入）")
+        return 0
+
+    # lean4game
+    if out.exists() and any(out.iterdir()) and not args.force:
+        _out(f"✗ 目录 {out} 不是空的。换一个目录，或加 --force 覆盖其中的同名文件。")
+        return 1
+    try:
+        g = exporters.build_game(problems, chosen, title=args.title, include_unsolved=args.include_unsolved)
+    except ValueError as e:
+        _out(f"✗ {e}")
+        return 1
+    exporters.write_files(out, g.files)
+    n = sum(len(w.problems) for w in g.worlds)
+    _out(f"✓ 已导出 {len(g.worlds)} 个世界、{n} 关到 {out}")
+    for w in g.worlds:
+        _out(f"  {w.ident}（{w.title}）：{len(w.problems)} 关")
+    if g.skipped:
+        _out(f"  跳过 {len(g.skipped)} 道没有通过校验的参考证明的题（加 --include-unsolved 可用 sorry 导出）：")
+        for s_ in g.skipped:
+            _out(f"    {s_}")
+    _out(f"使用方法见 {out / 'LEAN_TRAINER_EXPORT.md'}")
+    return 0
+
+
 def cmd_serve(args) -> int:
     from .web import serve
 
@@ -407,7 +461,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("doctor", help="检查 lake / Lean / Mathlib")
     s.set_defaults(func=cmd_doctor)
 
-    s = sub.add_parser("import", help="导入题目（.lean 格式1 / .md 格式3，可传目录）")
+    s = sub.add_parser("import", help="导入题目（.lean 格式1 / .json .yaml 格式2 / .md 格式3，可传目录）")
     s.add_argument("paths", nargs="+")
     s.add_argument("--set", help="指定题集名（默认取 @set 或文件名）")
     s.add_argument("--replace", action="store_true", help="覆盖同名题目")
@@ -452,6 +506,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("progress", help="查看进度")
     s.set_defaults(func=cmd_progress)
+
+    s = sub.add_parser("export", help="导出题库：json / yaml（可再导入），或 game（lean4game 关卡）")
+    s.add_argument("--format", choices=["json", "yaml", "game"], required=True)
+    s.add_argument("-o", "--output", required=True, help="输出文件（json/yaml）或目录（game）")
+    s.add_argument("--set", action="append", help="只导出指定题集，可重复")
+    s.add_argument("--title", default="Lean 练习", help="游戏标题（game）")
+    s.add_argument("--include-unsolved", action="store_true", help="没有参考证明的题也导出，示范证明用 sorry（game）")
+    s.add_argument("--force", action="store_true", help="输出目录非空时仍然写入（game）")
+    s.set_defaults(func=cmd_export)
 
     s = sub.add_parser("serve", help="启动本地网页界面（只在本机可访问）")
     s.add_argument("--port", type=int, default=8765)

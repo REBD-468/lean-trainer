@@ -99,9 +99,10 @@ lean-trainer variant 1.2        # 例如生成“存在实数 x，使得 9x + 4 
 
 ## 编写与导入题目
 
-两种格式，详见 [docs/FORMAT.md](docs/FORMAT.md)：
+三种格式，详见 [docs/FORMAT.md](docs/FORMAT.md)：
 
 - **格式 1：Lean 脚本 + 注释标记**。文件本身就是能编译的 Lean，写题时可以在 VS Code 里实时检查。参考 `problems/core/`。
+- **格式 2：JSON / YAML**。适合用脚本批量生成或修改（YAML 需要 `pip install pyyaml`）。
 - **格式 3：Markdown 讲义**。`### 2.3 标题 ★★` 加 ```lean 代码块即可。参考 `examples/sample_handout.md`。
 
 ```
@@ -109,6 +110,15 @@ lean-trainer import 我的题目.lean --set 第二章
 lean-trainer import 讲义.md
 lean-trainer import 某个目录/          # 递归导入 .lean 和 .md
 ```
+
+### 导出
+
+```
+lean-trainer export --format json --set core -o core.json   # 导出题库，改完可再导入
+lean-trainer export --format game -o my_game                # 导出成 lean4game 关卡
+```
+
+导出成 lean4game 后，按 `my_game/LEAN_TRAINER_EXPORT.md` 的步骤放进官方模板 GameSkeleton，就是一个可以在浏览器里闯关的游戏。
 
 ### ⚠ 安全提醒
 

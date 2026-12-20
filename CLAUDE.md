@@ -30,7 +30,8 @@ src/lean_trainer/
   data/index.html   网页前端（单文件，无外部依赖，支持深色模式与窄屏）
   config.py         配置查找与生成
   model.py          Problem 数据模型、陈述拆分、共享定义选择
-  importers/        lean_annotated.py（格式1）、markdown.py（格式3）
+  importers/        lean_annotated.py（格式1）、structured.py（格式2：JSON/YAML）、markdown.py（格式3）
+  exporters.py      导出：JSON/YAML（可回导，保留模板）与 lean4game 关卡（参照 GameSkeleton 写法）
   runner.py         调用 `lake env lean`，解析输出与 #print axioms
   judge.py          判题三规则 + 导入校验
   safety.py         导入前的危险写法扫描（不是沙箱）

@@ -4,9 +4,9 @@
 
 ## 当前状态
 
-- 版本：0.3.1（M1 已真机验证；M2 变式题、M3 网页界面已实现，待真机验证；判题超时排查中）
+- 版本：0.4.0（M1 已真机验证；M2–M4 已实现，M2/M3 部分与 M4 的 lean4game 构建待真机验证）
 - 最后更新：2026-12-18 · 设备：cloud（Claude 工作区，未安装 Lean）
-- 测试：`pytest` 30 项全部通过（使用 fake_lake 模拟）；网页用 headless Chrome 截图检查过（浅色/深色/窄屏）
+- 测试：`pytest` 38 项全部通过（使用 fake_lake 模拟）；网页用 headless Chrome 截图检查过（浅色/深色/窄屏）
 
 ## 已完成
 
@@ -27,6 +27,9 @@
 - [x] Windows 一键脚本 setup.cmd / scripts/setup.ps1：建 GitHub 公开仓库 → 安装 → 配置 → 两项 Lean 诊断（日志在 logs/）
 
 ## 待验证（需要装有 Lean + Mathlib 的机器）
+
+- [ ] M4：把 `export --format game` 的结果放进 GameSkeleton，启用 mathlib 后 `lake build` 通过、MakeGame 无错误；本地跑起来试玩一关
+      （注意：GameSkeleton 的 lean-toolchain 与本机练习项目可能不同版本，需要单独下载对应的 Mathlib 缓存）
 
 - [ ] 判题超时（2026-12-20，DELL 机，网页判 1.1 超过 300 秒）：缓存与版本均正常，怀疑 VS Code 与判题同时加载 Mathlib 导致内存不足。
       已修：超时后用 taskkill /T 结束整棵进程树（原先只结束 lake.exe，lean.exe 会残留）；超时提示给出原因与建议。
@@ -54,7 +57,9 @@
 - [x] M3.1 网页显示练习文件内容（带行号），判题后高亮出错行，点报错位置跳转；从 VS Code 切回页面自动刷新
 - [x] 诊断：doctor 显示内存总量/可用量、正在运行的 lean 进程数与占用、import Mathlib 实际耗时；判题结果显示用时；超时提示附带当前资源状况
 - [ ] 判题进度流式输出（长时间编译时显示进度）
-- [ ] M4 YAML/JSON 导入格式；导出为 lean4game 关卡（可选）
+- [x] M4 格式 2（JSON/YAML 导入，YAML 依赖可选的 pyyaml）；`export --format json|yaml`（回导逐字段一致，有测试）；
+      `export --format game` 生成 lean4game 的 Game.lean / Game/（世界按大编号分组并用 Dependency 串联，Hint 分级，Defs、TacticDoc、导出说明）
+- [x] M4（见“已完成”）
 - [ ] M5 打包：`pipx install` / 单文件可执行；Windows 安装说明配截图
 
 ## 设备备注
@@ -65,6 +70,9 @@
 | Windows 台式机 | Windows | 待确认（D:\\lean 下的 Mathlib 项目） | Lean 4.36.0，elan 在 ~/.elan/bin |
 
 ## 决策记录
+
+- 2026-12-20：lean4game 导出参照 hhu-adam/GameSkeleton（2026-12 克隆）与 lean4game 文档；只导出有校验通过参考证明的题（lean4game 需要示范证明）；Hint 中 `{` 转义为 `\{`。
+- 2026-12-20：判题超时排查：DELL 机 doctor 显示 16 GB 内存、Mathlib 加载 11 秒，单独运行正常；超时归因于与 VS Code 同时加载 + 旧版本残留 lean 进程。
 
 - 2026-12-18：网页界面不内嵌编辑器，证明仍在 VS Code 写（Infoview 无可替代）；网页负责出题/判题/提示/变式。服务只绑 127.0.0.1，POST 需一次性令牌且仅收 JSON，并校验 Host 防 DNS rebinding。
 

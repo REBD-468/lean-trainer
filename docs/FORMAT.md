@@ -1,6 +1,6 @@
 # 题目格式说明
 
-练习器支持两种导入格式。导入时每道题都会：
+练习器支持三种导入格式：格式 1（Lean 脚本）、格式 2（JSON / YAML）、格式 3（Markdown 讲义）。导入时每道题都会：
 
 1. 安全扫描（拦截 `#eval`、`run_cmd`、`IO.`、`axiom` 等，需 `--allow-unsafe` 放行）；
 2. 用本机 Lean 检查陈述（证明换成 `sorry` 后应能通过类型检查）；
@@ -64,7 +64,71 @@ theorem ex_seq_limit_const {u : ℕ → ℝ} {l : ℝ}
 
 ---
 
-## 模板与变式题（两种格式通用）
+## 格式 2：JSON / YAML（`.json` / `.yaml` / `.yml`）
+
+适合用脚本批量生成、修改题目。字段与格式 1 一一对应：
+
+```json
+{
+  "set": "第二章",
+  "header": "import Mathlib",
+  "shared": [
+    {"name": "seq_limit", "code": "def seq_limit (u : ℕ → ℝ) (l : ℝ) : Prop :=\n  ∀ ε > 0, ∃ N : ℕ, ∀ n ≥ N, |u n - l| ≤ ε"}
+  ],
+  "problems": [
+    {
+      "id": "2.3",
+      "title": "从 4 开始的归纳",
+      "level": 2,
+      "tags": ["归纳", "Nat.le_induction"],
+      "desc": "对所有 n ≥ {{s}}，n² ≤ 2ⁿ。",
+      "code": "theorem ex_sq_le_two_pow (n : ℕ) (hn : /-{s}-/4 ≤ n) : n ^ 2 ≤ 2 ^ n := by\n  sorry",
+      "hints": ["第 1 级提示", "第 2 级提示"],
+      "params": ["s 4..10 = 4"]
+    }
+  ]
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `id` | 必填，题集内唯一 |
+| `code` | 与格式 1 相同：陈述到 `:= by` 为止，之后是参考证明（只写 `sorry` 表示没有） |
+| `statement` + `solution` | `code` 的另一种写法：分开写陈述（到 `:= by`）和证明体 |
+| `title` `level` `tags` `desc` `hints` `notes` | 同格式 1 |
+| `params` `where` | 模板参数与约束，见下文 |
+| `uses` | 可选：显式声明依赖的共享定义名 |
+| 顶层 `set` `header` `shared` | 题集名、文件头、共享定义（`{"name", "code"}` 或直接写代码字符串） |
+
+顶层也可以直接是题目列表。未知字段会给出警告并忽略；缺少 `id`、编号重复、找不到 `theorem ... := by` 的题会被跳过并说明原因。
+
+YAML 需要先安装 pyyaml：`pip install pyyaml`。JSON 不需要任何依赖。
+
+**导出**：`lean-trainer export --format json --set core -o core.json`（或 `--format yaml`）把题库导出成这个格式，
+模板题保留模板本身，可以改完再 `lean-trainer import core.json --replace` 导回来。
+
+---
+
+## 导出为 lean4game 关卡
+
+```
+lean-trainer export --format game -o my_game
+```
+
+生成 lean4game（自然数游戏所用的引擎）需要的 `Game.lean` 与 `Game/` 目录，写法参照官方模板 GameSkeleton：
+
+- 每个题集是一个“世界”；编号形如 `2.3` 且有多个大编号时，按大编号再分成多个世界，并按顺序用 `Dependency` 串起来；
+- 每道题是一关：`Statement` 用题目陈述，示范证明用参考证明（模板题用默认实例）；
+- 第 1 级提示是 `Hint`（开局显示），其余是 `Hint (hidden := true)`（玩家点按钮才显示）；
+- 共享定义放进 `Game/Defs.lean`，题目自己的前置定义留在关卡文件里；
+- 用到的策略在第一次出现的关卡里 `NewTactic`，并在 `Game/Doc/Tactics.lean` 生成说明。
+
+lean4game 要求每关有能通过的示范证明，所以默认只导出参考证明校验通过的题；`--include-unsolved` 会用 `sorry` 导出其余题。
+使用步骤见导出目录里的 `LEAN_TRAINER_EXPORT.md`。
+
+---
+
+## 模板与变式题（所有格式通用）
 
 给题目声明参数，练习器就能生成“换了数字、思路相同”的变式题：
 

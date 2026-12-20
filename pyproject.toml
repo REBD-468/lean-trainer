@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lean-trainer"
-version = "0.3.1"
+version = "0.4.0"
 description = "离线 Lean 4 数学形式化练习器：导入题目、调用本机 Lean 判题、分级提示、进度追踪。运行时不需要任何大模型。"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -12,7 +12,8 @@ license = { text = "MIT" }
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "pyyaml>=6"]
+yaml = ["pyyaml>=6"]
 
 [project.scripts]
 lean-trainer = "lean_trainer.cli:main"
