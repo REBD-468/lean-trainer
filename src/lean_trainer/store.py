@@ -55,6 +55,20 @@ class Bank:
     def ambiguous(self, ref: str) -> list[str]:
         return [p.key for p in self.ordered() if p.id == ref]
 
+    def bases(self) -> list[Problem]:
+        """不含变式题的题目列表。"""
+        return [p for p in self.ordered() if not p.variant_of]
+
+    def variants_of(self, base_key: str) -> list[Problem]:
+        return [p for p in self.ordered() if p.variant_of == base_key]
+
+    def remove_variants(self, base_key: str) -> int:
+        keys = [p.key for p in self.variants_of(base_key)]
+        for k in keys:
+            del self.problems[k]
+            self.order.remove(k)
+        return len(keys)
+
     def ordered(self) -> list[Problem]:
         return [self.problems[k] for k in self.order]
 
@@ -86,9 +100,11 @@ class Progress:
         self.current: str | None = None
         self.records: dict[str, Record] = {}
         self.error_counts: dict[str, int] = {}
+        self.variants_used: dict[str, list[str]] = {}
         if path.is_file():
             raw = json.loads(path.read_text(encoding="utf-8"))
             self.current = raw.get("current")
+            self.variants_used = raw.get("variants_used", {})
             self.error_counts = raw.get("error_counts", {})
             for k, v in raw.get("records", {}).items():
                 self.records[k] = Record(**{f: v[f] for f in Record.__dataclass_fields__ if f in v})
@@ -115,6 +131,7 @@ class Progress:
                 "version": 1,
                 "current": self.current,
                 "error_counts": self.error_counts,
+                "variants_used": self.variants_used,
                 "records": {k: asdict(v) for k, v in self.records.items()},
             },
         )

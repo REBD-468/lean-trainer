@@ -32,6 +32,8 @@ $ErrorActionPreference = "Continue"
 $OutputEncoding = [System.Text.Encoding]::UTF8
 $env:PYTHONIOENCODING = "utf-8"
 $env:PYTHONUTF8 = "1"
+# pip 的“有新版本”提示写在 stderr，PowerShell 5.1 会把它显示成红色 NativeCommandError
+$env:PIP_DISABLE_PIP_VERSION_CHECK = "1"
 
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
@@ -118,7 +120,7 @@ if (-not $Py) {
     $PyArgs = @()
     if ($Py.Count -gt 1) { $PyArgs = $Py[1..($Py.Count - 1)] }
     Ok "Python：$(& $PyExe @PyArgs --version)"
-    & $PyExe @PyArgs -m pip install -q -e . 2>&1 | Out-Host
+    & $PyExe @PyArgs -m pip install -q -e .
     if ($LASTEXITCODE -ne 0) {
         Fail "pip install 失败"
         $Summary["安装"] = "失败：pip install"
@@ -158,11 +160,18 @@ if ($SkipDiagnostics) {
     LT doctor 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $doctorLog
     $Summary["诊断一 doctor"] = $(if ($LASTEXITCODE -eq 0) { "通过" } else { "未通过（见 logs/doctor.log）" })
 
-    Step 5 "Lean 诊断二：导入并真机校验自带题库（每题编译，约需数分钟）"
-    $importLog = Join-Path $LogDir "import.log"
-    LT import problems/core --replace 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $importLog
-    $code = $LASTEXITCODE
-    $Summary["诊断二 import"] = $(if ($code -eq 0) { "全部通过" } else { "有题目未通过（见 logs/import.log）" })
+    $doctorOk = ($LASTEXITCODE -eq 0)
+
+    if (-not $doctorOk) {
+        Step 5 "Lean 诊断二：跳过（诊断一未通过，先按 logs/doctor.log 的提示修好 Lean 环境）"
+        $Summary["诊断二 import"] = "跳过（诊断一未通过）"
+    } else {
+        Step 5 "Lean 诊断二：导入并真机校验自带题库（每题编译，约需数分钟）"
+        $importLog = Join-Path $LogDir "import.log"
+        LT import problems/core --replace 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $importLog
+        $code = $LASTEXITCODE
+        $Summary["诊断二 import"] = $(if ($code -eq 0) { "全部通过" } else { "有题目未通过（见 logs/import.log）" })
+    }
 }
 
 # ------------------------------------------------------------------ 汇总

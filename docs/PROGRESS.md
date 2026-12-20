@@ -4,9 +4,9 @@
 
 ## 当前状态
 
-- 版本：0.1.0（M1：命令行练习器）
+- 版本：0.3.0（M1 已真机验证；M2 变式题、M3 网页界面已实现，待真机验证）
 - 最后更新：2026-12-18 · 设备：cloud（Claude 工作区，未安装 Lean）
-- 测试：`pytest` 10 项全部通过（使用 fake_lake 模拟）
+- 测试：`pytest` 27 项全部通过（使用 fake_lake 模拟）；网页用 headless Chrome 截图检查过（浅色/深色/窄屏）
 
 ## 已完成
 
@@ -18,22 +18,37 @@
 - [x] 分级提示、参考证明（查看会记录）、进度与常见错误统计
 - [x] 自带题库 20 题（problems/core），示例讲义 examples/sample_handout.md
 - [x] CI：GitHub Actions 在 Windows + Ubuntu 上跑 pytest
+- [x] M1 真机验证（Windows，Lean 4.36.0）：doctor 通过；题库 17 个参考证明全部编译通过（2.3 修正后）
+- [x] M2 变式题：templates.py（@param/@where、`/-{表达式}-/默认值` 保持文件可编译、`{{表达式}}`、AST 白名单求值、精确分数）；
+      `variant` 命令（随机未用参数 → 本机 Lean 验证参考证明 → 出题）；list 标 ↻ 与变式完成数；progress 统计变式；
+      模板题：1.2（系数）、2.3（归纳起点 4..10）、3.3（l/m，m=2..6）、4.5（√(r(r−1)+aₙ) < r）
+- [x] M3 网页界面 `lean-trainer serve`：题目列表与进度、题目详情、判题结果与报错解释、分级提示、变式、参考证明、下一题；
+      抽出 actions.py 共用操作层（CLI 与网页同一套逻辑）；安全：仅 127.0.0.1、一次性令牌、Host 校验、仅 JSON POST
 - [x] Windows 一键脚本 setup.cmd / scripts/setup.ps1：建 GitHub 公开仓库 → 安装 → 配置 → 两项 Lean 诊断（日志在 logs/）
 
 ## 待验证（需要装有 Lean + Mathlib 的机器）
 
+- [ ] M3：Windows 上 `lean-trainer serve` 能启动并自动打开浏览器；“在 VS Code 中打开”能拉起 VS Code（依赖 `code` 在 PATH 中）；判题时页面显示等待状态，长时间编译不超时
+
+- [ ] M2：`lean-trainer import problems/core --replace` 后 1.2/2.3/3.3/4.5 仍为 solution_ok（3.3 的参考证明改成了 ε = l − l/m，未在真机编译过）
+- [ ] M2：每道模板题各跑几次 `lean-trainer variant`，记录哪些参数组合下参考证明失败（失败会自动跳过，但应修模板或加 @where）
+
 - [ ] 在 Windows 上实跑 setup.cmd（脚本未在真实 PowerShell 中执行过）
-- [ ] `lean-trainer doctor` 在 Windows 原生环境跑通
+- [x] 真机首跑（Windows，Lean 4.36.0）：lake 能找到、Lean 报错格式 `file:行:列: error: ...` 解析正确
+- [ ] `lean-trainer doctor` 在 Windows 原生环境跑通（首跑因 lean_project 指向了上级目录而失败，已加检查）
 - [ ] `lean-trainer import problems/core` 实测：记录哪些参考证明未通过，修正后改为 solution_ok
   - 不确定度较高：1.5（`Real.sqrt_le_iff` 名称）、4.1（`simpa` 形式）、4.2（`convert` 后的整理）、4.3（`div_pos_iff_of_pos_right`）、3.5（最后的 `field_simp`）
 - [ ] 确认真实 Lean 的 `#print axioms` 输出格式与 runner 的正则一致（含换行折行情况）
+- [x] 确认普通报错格式与多行续行解析正确（unknown module prefix 实例）
 - [ ] 确认带错误码的报错格式 `error(lean.xxx):` 能被正确解析
 
 ## 下一步（路线图）
 
 - [ ] M1.1 根据真机验证结果修题库与解析器
-- [ ] M2 变式题：题目模板 `{{a}}` + `@param a 2..9`，生成后先用参考证明在本机 Lean 跑通再出题
-- [ ] M3 本地网页界面（可选）：题目列表 / 进度面板，编辑仍在 VS Code
+- [x] M2 变式题（见“已完成”）
+- [ ] M2.1 给更多题加模板；考虑“批量预生成并缓存变式”以减少等待
+- [x] M3 本地网页界面（见“已完成”）
+- [ ] M3.1 网页里直接显示练习文件内容 / 判题后高亮出错行；判题进度流式输出
 - [ ] M4 YAML/JSON 导入格式；导出为 lean4game 关卡（可选）
 - [ ] M5 打包：`pipx install` / 单文件可执行；Windows 安装说明配截图
 
@@ -42,8 +57,18 @@
 | 设备 | 系统 | Lean 项目路径 | 备注 |
 |---|---|---|---|
 | cloud | Linux | — | 无法下载 Lean 工具链，只能跑 fake_lake 测试 |
+| Windows 台式机 | Windows | 待确认（D:\\lean 下的 Mathlib 项目） | Lean 4.36.0，elan 在 ~/.elan/bin |
 
 ## 决策记录
+
+- 2026-12-18：网页界面不内嵌编辑器，证明仍在 VS Code 写（Infoview 无可替代）；网页负责出题/判题/提示/变式。服务只绑 127.0.0.1，POST 需一次性令牌且仅收 JSON，并校验 Host 防 DNS rebinding。
+
+- 2026-12-18：变式题的正确性由“该参数下参考证明在本机 Lean 编译通过”保证，不做符号推理；没有通过校验的参考证明的模板题不生成变式。
+- 2026-12-18：代码里的参数用 `/-{表达式}-/默认值`（Lean 行内注释）而非 `{{}}`，使模板题文件仍可直接编译；导入时核对默认值一致。
+
+- 2026-12-18：真机首跑发现 lean_project 指向了 Lake 项目的上级目录，导致 20 题全部报 `unknown module prefix 'Mathlib'`。
+  对策：新增 project.py 检查 lakefile / Mathlib 依赖 / .lake/packages/mathlib；init 拒绝非 Lake 目录并列出子目录中的候选项目；
+  doctor 先做静态检查；import 遇到环境类错误立即中止；setup.ps1 在 doctor 失败时跳过导入。
 
 - 2026-12-18：运行时完全离线，不接入大模型；Claude 只用于开发与编题。
 - 2026-12-18：格式 1 改为“题目块内直接写完整证明，sorry 表示无参考证明”，让题目文件本身可编译；`@solution` 块保留兼容。

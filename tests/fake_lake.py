@@ -18,6 +18,12 @@ if args[:2] != ["env", "lean"] or len(args) < 3:
 
 path = args[2]
 src = open(path, encoding="utf-8").read()
+import os
+
+if os.environ.get("FAKE_LAKE_NO_MATHLIB") and "import Mathlib" in src:
+    # 模拟真机日志：项目路径不对时的输出
+    print(f"{path}:1:0: error: unknown module prefix 'Mathlib'\n\nNo directory 'Mathlib' or file 'Mathlib.olean' in the search path entries:\nc:\\toolchain\\lib\\lean")
+    sys.exit(1)
 clean = re.sub(r"/-.*?-/", lambda m: "\n" * m.group(0).count("\n"), src, flags=re.S)
 clean = re.sub(r"--[^\n]*", "", clean)
 lines = clean.splitlines()
@@ -30,6 +36,9 @@ for i, ln in enumerate(lines, 1):
     if "BAD" in ln:
         failed = True
         print(f"{path}:{i}:2: error(lean.unknownIdentifier): unknown identifier 'BAD'")
+    if re.search(r"\bX5\b", ln):  # 用于测试：某组参数下参考证明失败
+        failed = True
+        print(f"{path}:{i}:2: error: unknown identifier 'X5'")
     if "NONLIN" in ln:
         failed = True
         print(f"{path}:{i}:2: error: linarith failed to find a contradiction\ncase a\nx : ℝ\n⊢ False")

@@ -24,7 +24,10 @@
 
 ```
 src/lean_trainer/
-  cli.py            命令行（init/doctor/import/list/next/start/reset/check/hint/solution/progress/remove-set）
+  cli.py            命令行（init/doctor/import/list/next/start/reset/check/hint/solution/variant/serve/progress/remove-set），只负责打印
+  actions.py        命令行与网页共用的操作层（开始/判题/提示/参考证明/变式），返回结构化结果
+  web.py            `serve`：本地 HTTP + JSON API（127.0.0.1、一次性令牌、Host 校验、仅 JSON POST）
+  data/index.html   网页前端（单文件，无外部依赖，支持深色模式与窄屏）
   config.py         配置查找与生成
   model.py          Problem 数据模型、陈述拆分、共享定义选择
   importers/        lean_annotated.py（格式1）、markdown.py（格式3）
@@ -32,6 +35,8 @@ src/lean_trainer/
   judge.py          判题三规则 + 导入校验
   safety.py         导入前的危险写法扫描（不是沙箱）
   errors.py         报错 → 中文解释；规则在 data/errors.toml
+  templates.py      模板与变式题：@param/@where、/-{表达式}-/默认值 与 {{表达式}} 渲染（AST 白名单求值）
+  project.py        检查 lean_project 是否为依赖 Mathlib 的 Lake 项目
   store.py          bank.json / progress.json
 problems/core/      自带 20 题（格式1）
 examples/           格式3 示例讲义

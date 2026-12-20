@@ -76,16 +76,17 @@ theorem ex_f44_max :
 @title 递推数列有上界
 @level 3
 @tags 归纳, Real.sqrt
-@desc a₀ = 1，aₙ₊₁ = √(2 + aₙ)，证明 aₙ < 2 对所有 n 成立。
-@hint1 √(2 + aₙ) < 2 ⇔ 2 + aₙ < 4（右边 2 > 0），而这正是归纳假设。
+@desc a₀ = 1，aₙ₊₁ = √({{r * (r - 1)}} + aₙ)，证明 aₙ < {{r}} 对所有 n 成立。
+@param r 2..6 = 2
+@hint1 √({{r * (r - 1)}} + aₙ) < {{r}} ⇔ {{r * (r - 1)}} + aₙ < {{r * r}}（右边 {{r}} > 0），而这正是归纳假设。
 @hint2 关键引理 `Real.sqrt_lt'`：`0 < y → (√x < y ↔ x < y ^ 2)`。
 @hint3 归纳步：`rw [seqA, Real.sqrt_lt' (by norm_num)]`，然后 `norm_num` 和 `linarith`。
 -/
 noncomputable def seqA : ℕ → ℝ
   | 0 => 1
-  | n + 1 => Real.sqrt (2 + seqA n)
+  | n + 1 => Real.sqrt (/-{r * (r - 1)}-/2 + seqA n)
 
-theorem ex_seqA_lt_two (n : ℕ) : seqA n < 2 := by
+theorem ex_seqA_lt_two (n : ℕ) : seqA n < /-{r}-/2 := by
   induction n with
   | zero => norm_num [seqA]
   | succ n ih =>

@@ -45,6 +45,11 @@ class Problem:
     source: str = ""
     verified: str = "unverified"  # unverified / statement_ok / solution_ok / failed
     notes: str = ""
+    # ---- 模板 / 变式（M2）
+    params: list[str] = field(default_factory=list)  # 原始 @param 规格，如 "a 2..9 = 3"
+    where: list[str] = field(default_factory=list)  # @where 约束表达式
+    variant_of: str | None = None  # 变式题指向母题的 key
+    bindings: dict = field(default_factory=dict)  # 变式题使用的参数值
 
     @property
     def key(self) -> str:

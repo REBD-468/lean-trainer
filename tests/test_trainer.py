@@ -194,3 +194,65 @@ def test_import_rejects_unsafe(cfg, tmp_path):
     lake = "[" + ", ".join(f"'{a}'" for a in FAKE_LAKE) + "]"
     conf.write_text(f"lean_project = '{cfg.lean_project}'\nlake = {lake}\ndata_dir = '{cfg.data_dir}'\n", encoding="utf-8")
     assert main(["--config", str(conf), "import", str(f)]) == 2
+
+
+# ---------------------------------------------------------------- Lean 项目检查（来自真机日志的问题）
+
+
+def _make_project(d: Path, mathlib=True, built=True) -> Path:
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "lakefile.toml").write_text('name = "practice"\n[[require]]\nname = "mathlib"\n', encoding="utf-8")
+    (d / "lean-toolchain").write_text("leanprover/lean4:v4.99.0\n", encoding="utf-8")
+    if mathlib:
+        lib = d / ".lake" / "packages" / "mathlib" / ".lake" / "build" / "lib" / "lean"
+        lib.mkdir(parents=True)
+        if built:
+            (lib / "Mathlib.olean").write_text("x")
+    return d
+
+
+def test_project_inspect_and_candidates(tmp_path):
+    from lean_trainer.project import describe_problems, find_candidates, inspect
+
+    root = tmp_path / "lean"
+    proj = _make_project(root / "practice")
+    assert not inspect(root).ok and inspect(root).lakefile is None
+    assert inspect(proj).ok and inspect(proj).mathlib_built
+    assert find_candidates(root) == [proj]
+    half = _make_project(tmp_path / "half", built=False)
+    assert inspect(half).ok and any("cache get" in m for m in describe_problems(inspect(half)))
+    none = _make_project(tmp_path / "none", mathlib=False)
+    assert not inspect(none).ok
+
+
+def _conf(tmp_path, proj, name="c.toml"):
+    conf = tmp_path / name
+    lake = "[" + ", ".join(f"'{a}'" for a in FAKE_LAKE) + "]"
+    conf.write_text(f"lean_project = '{proj}'\nlake = {lake}\ndata_dir = '{tmp_path / 'data'}'\n", encoding="utf-8")
+    return ["--config", str(conf)]
+
+
+def test_doctor_points_to_real_project(tmp_path, capsys):
+    root = tmp_path / "lean"
+    proj = _make_project(root / "practice")
+    assert main(_conf(tmp_path, root) + ["doctor"]) == 1
+    out = capsys.readouterr().out
+    assert "不是 Lake 项目" in out and str(proj) in out
+    assert main(_conf(tmp_path, proj, "c2.toml") + ["doctor"]) == 0
+
+
+def test_init_rejects_parent_dir(tmp_path, capsys):
+    root = tmp_path / "lean"
+    _make_project(root / "practice")
+    assert main(["init", "--lean-project", str(root), "--output", str(tmp_path / "x.toml")]) == 1
+    assert not (tmp_path / "x.toml").exists()
+
+
+def test_import_aborts_on_env_error(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("FAKE_LAKE_NO_MATHLIB", "1")
+    proj = _make_project(tmp_path / "p")
+    rc = main(_conf(tmp_path, proj) + ["import", str(ROOT / "problems" / "core")])
+    out = capsys.readouterr().out
+    assert rc == 3
+    assert out.count("校验 core/") == 1  # 第一题就中止，不会刷 20 遍
+    assert "环境有问题" in out

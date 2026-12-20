@@ -31,6 +31,7 @@ _HEADING_RE = re.compile(r"^(#{2,4})\s+(\d+(?:\.\d+)*)\s*(.*?)\s*$")
 _FENCE_RE = re.compile(r"^```\s*(\w*)\s*$")
 _HINT_MARK_RE = re.compile(r"^\s*(?:\*\*)?\s*(策略提示|提示|Hint|hint)\s*(?:\*\*)?\s*[:：]?\s*(?:\*\*)?\s*(.*)$")
 _SOLUTION_MARK = re.compile(r"<!--\s*solution\s*-->", re.I)
+_META_RE = re.compile(r"<!--\s*@(param|where)\s+(.*?)\s*-->")
 _PREFIX_RE = re.compile(r"^\s*\*\*[^*]{1,12}\*\*\s*[:：]\s*")
 
 
@@ -99,10 +100,17 @@ def parse_markdown(
         in_hint = False
         want_solution = False
         extra_shared: list[SharedBlock] = []
+        params: list[str] = []
+        where: list[str] = []
 
         for kind, a, b in _segments(body):
             if kind == "text":
                 line = a
+                metas = _META_RE.findall(line)
+                if metas:
+                    for k, v in metas:
+                        (params if k == "param" else where).append(v)
+                    continue
                 if _SOLUTION_MARK.search(line):
                     want_solution = True
                     continue
@@ -170,6 +178,8 @@ def parse_markdown(
                 header=DEFAULT_HEADER,
                 problem_set=problem_set or default_set,
                 source=source,
+                params=params,
+                where=where,
             )
         )
     if not problems:

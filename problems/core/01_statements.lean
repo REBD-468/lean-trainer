@@ -20,13 +20,16 @@ theorem ex_eq_add_const (a b : ℝ) (h : a = b) : a + 3 = b + 3 := by
 @title 存在量词
 @level 1
 @tags 陈述, use, 存在量词
-@desc 存在实数 x，使得 3x + 7 = 12。
+@desc 存在实数 x，使得 {{a}}x + {{b}} = {{c}}。
+@param a 2..9 = 3
+@param b 1..9 = 7
+@param c 10..30 = 12
 @hint1 先在纸上把 x 解出来。
 @hint2 `use` 给出见证（witness），再用 `norm_num` 验证算式。
-@hint3 `use 5 / 3` 之后 `norm_num`。
+@hint3 `use {{(c - b) / a}}` 之后 `norm_num`。
 -/
-theorem ex_exists_linear : ∃ x : ℝ, 3 * x + 7 = 12 := by
-  use 5 / 3
+theorem ex_exists_linear : ∃ x : ℝ, /-{a}-/3 * x + /-{b}-/7 = /-{c}-/12 := by
+  use /-{(c - b) / a}-/(5 / 3)
   norm_num
 
 /-! @problem 1.3

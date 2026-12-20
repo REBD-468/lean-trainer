@@ -31,16 +31,17 @@ theorem ex_seq_limit_const {u : ℕ → ℝ} {l : ℝ}
 @title 极限与正性（最终保持符号）
 @level 2
 @tags 极限, abs_le
-@desc 若 u → l 且 l > 0，则存在 N，使得对所有 n ≥ N，u n ≥ l/2。
-@hint1 把极限定义用在 ε = l/2 上。
-@hint2 `have hε : l / 2 > 0 := by linarith`，再 `rcases h (l / 2) hε with ⟨N, hN⟩`。
+@desc 若 u → l 且 l > 0，则存在 N，使得对所有 n ≥ N，u n ≥ l/{{m}}。
+@param m 2..6 = 2
+@hint1 u n ≥ l/{{m}} 等价于 u n − l ≥ −(l − l/{{m}})。把极限定义用在 ε = l − l/{{m}} 上（它大于 0）。
+@hint2 `have hε : l - l / {{m}} > 0 := by linarith`，再 `rcases h (l - l / {{m}}) hε with ⟨N, hN⟩`。
 @hint3 对 n ≥ N，`have := hN n hn`，用 `rw [abs_le] at this` 拆成两边，再 `linarith [this.1]`。
 -/
 theorem ex_eventually_ge_half {u : ℕ → ℝ} {l : ℝ}
     (h : seq_limit u l) (hl : 0 < l) :
-    ∃ N : ℕ, ∀ n ≥ N, l / 2 ≤ u n := by
-  have hε : l / 2 > 0 := by linarith
-  rcases h (l / 2) hε with ⟨N, hN⟩
+    ∃ N : ℕ, ∀ n ≥ N, l / /-{m}-/2 ≤ u n := by
+  have hε : l - l / /-{m}-/2 > 0 := by linarith
+  rcases h (l - l / /-{m}-/2) hε with ⟨N, hN⟩
   use N
   intro n hn
   have := hN n hn

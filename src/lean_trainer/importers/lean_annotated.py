@@ -45,7 +45,10 @@ class ParseError(Exception):
 _BLOCK_RE = re.compile(r"/-!(.*?)-/", re.S)
 
 
-def _parse_meta(text: str) -> tuple[str, str, dict[str, str]]:
+_MULTI = ("param", "where")
+
+
+def _parse_meta(text: str) -> tuple[str, str, dict]:
     """返回 (指令, 指令参数, 其余字段)。多行字段：后续不以 @ 开头的行接到上一个字段。"""
     fields: dict[str, str] = {}
     directive, arg = "", ""
@@ -57,6 +60,10 @@ def _parse_meta(text: str) -> tuple[str, str, dict[str, str]]:
             key, val = m.group(1), m.group(2).strip()
             if not directive and key in ("problem", "shared", "solution", "set", "header"):
                 directive, arg = key, val
+                current = None
+                continue
+            if key in _MULTI:
+                fields.setdefault(key, []).append(val)
                 current = None
                 continue
             fields[key] = val
@@ -135,6 +142,8 @@ def parse_lean_annotated(
                 problem_set=set_name or default_set,
                 source=source,
                 notes=fields.get("notes", ""),
+                params=list(fields.get("param", [])),
+                where=list(fields.get("where", [])),
             )
             problems.append(pending)
             continue

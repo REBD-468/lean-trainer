@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lean-trainer</title>
+<style>
+  :root {
+    --paper: #f5f2ea;
+    --panel: #fffdf8;
+    --ink: #1f2422;
+    --muted: #6b716d;
+    --line: #e2ddd0;
+    --accent: #0e6a5a;
+    --accent-soft: #dcefe9;
+    --warn: #9a5b00;
+    --warn-soft: #fbf0d9;
+    --bad: #a2312a;
+    --bad-soft: #f8e3e0;
+    --good: #1f7a3d;
+    --good-soft: #e1f2e5;
+    --code-bg: #f1eee4;
+    --shadow: 0 1px 2px rgba(30, 30, 20, .06), 0 4px 16px rgba(30, 30, 20, .05);
+    --serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", "SimSun", Georgia, serif;
+    --sans: "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+    --mono: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, "DejaVu Sans Mono", "Noto Sans Mono", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #161917; --panel: #1e2220; --ink: #e7e9e4; --muted: #9aa19c; --line: #323835;
+      --accent: #5cc4ad; --accent-soft: #1f3a33; --warn: #e6b15c; --warn-soft: #3a3021;
+      --bad: #ef8a80; --bad-soft: #3d2423; --good: #7fd197; --good-soft: #1f3526; --code-bg: #262b28;
+      --shadow: none;
+    }
+    .btn.primary { color: #0b1f1a; }
+    .btn.primary .n { color: rgba(11, 31, 26, .7); }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--paper); color: var(--ink); font: 15px/1.6 var(--sans); display: flex; flex-direction: column; }
+  button { font: inherit; }
+  code, pre { font-family: var(--mono); }
+
+  /* 顶栏 */
+  header { display: flex; align-items: center; gap: 20px; padding: 12px 24px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .brand { font-family: var(--mono); font-weight: 600; letter-spacing: -.02em; font-size: 17px; }
+  .brand span { color: var(--accent); }
+  .overall { flex: 1; display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; min-width: 0; }
+  .overall span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meter { flex: 0 1 260px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+  .meter > i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .4s; }
+
+  .btn { border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 14px; border-radius: 6px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .btn:hover:not(:disabled) { border-color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover:not(:disabled) { filter: brightness(1.08); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn .n { font-size: 12px; color: var(--muted); }
+  .btn.primary .n { color: rgba(255,255,255,.8); }
+
+  /* 布局 */
+  .layout { flex: 1; display: grid; grid-template-columns: 300px 1fr; min-height: 0; }
+  aside { border-right: 1px solid var(--line); overflow-y: auto; padding: 16px 0 24px; }
+  main { overflow-y: auto; padding: 28px clamp(20px, 4vw, 56px) 48px; }
+
+  /* 题目列表 */
+  .set { margin-bottom: 18px; }
+  .set-head { padding: 0 20px 6px; display: flex; justify-content: space-between; align-items: baseline; }
+  .set-name { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); font-weight: 600; }
+  .set-count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .set .meter { margin: 0 20px 8px; height: 3px; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 6px 20px; cursor: pointer; border-left: 3px solid transparent; }
+  .row:hover { background: var(--code-bg); }
+  .row.active { background: var(--accent-soft); border-left-color: var(--accent); }
+  .row .id { font-family: var(--mono); font-size: 13px; color: var(--muted); width: 42px; flex: none; }
+  .row .t { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .lv { color: var(--warn); font-size: 11px; letter-spacing: -1px; flex: none; }
+  .row.sub { padding-left: 44px; font-size: 13px; }
+  .row.sub .id { width: auto; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted); flex: none; }
+  .dot.started { border-color: var(--warn); background: linear-gradient(90deg, var(--warn) 50%, transparent 50%); }
+  .dot.passed { border-color: var(--good); background: var(--good); }
+  .badge { font-size: 11px; padding: 0 6px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); flex: none; font-variant-numeric: tabular-nums; }
+
+  /* 题目详情 */
+  .crumb { color: var(--muted); font-size: 13px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .crumb .stars { color: var(--warn); letter-spacing: 1px; }
+  .crumb .status { padding: 1px 8px; border-radius: 9px; font-size: 12px; }
+  .status.passed { background: var(--good-soft); color: var(--good); }
+  .status.started { background: var(--warn-soft); color: var(--warn); }
+  .status.new { background: var(--code-bg); color: var(--muted); }
+  h1 { font-family: var(--serif); font-weight: 600; font-size: 30px; line-height: 1.3; margin: 6px 0 10px; }
+  .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+  .tag { font-size: 12px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); }
+  .desc { font-family: var(--serif); font-size: 17px; max-width: 70ch; margin: 0 0 20px; }
+  .variant-note { font-size: 13px; color: var(--accent); margin: -10px 0 18px; }
+  pre.lean { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; overflow-x: auto; font-size: 14px; line-height: 1.55; margin: 0; white-space: pre; }
+  .kw { color: var(--accent); font-weight: 600; }
+  .sorry { color: var(--bad); font-weight: 600; }
+  .file { font-size: 12px; color: var(--muted); margin-top: 8px; font-family: var(--mono); word-break: break-all; }
+
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 26px; }
+  .toolbar .spacer { flex: 1; }
+
+  section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 18px 20px; margin-bottom: 18px; }
+  section.card > h2 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+
+  .verdict { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 8px; margin-bottom: 12px; }
+  .verdict.ok { background: var(--good-soft); color: var(--good); }
+  .verdict.fail { background: var(--bad-soft); color: var(--bad); }
+  .verdict.busy { background: var(--code-bg); color: var(--muted); }
+  .verdict b { font-size: 16px; }
+  .verdict .sub { color: var(--ink); opacity: .8; font-size: 13px; }
+  .msg { border-top: 1px solid var(--line); padding: 12px 0; }
+  .msg:first-of-type { border-top: 0; }
+  .msg .loc { font-size: 12px; color: var(--muted); font-family: var(--mono); }
+  .msg .loc .sev { font-weight: 600; color: var(--bad); text-transform: uppercase; }
+  .msg .loc .sev.warning { color: var(--warn); }
+  .msg pre { margin: 6px 0; font-size: 13px; white-space: pre-wrap; background: var(--code-bg); border-radius: 6px; padding: 8px 10px; }
+  .explain { background: var(--warn-soft); border-radius: 6px; padding: 8px 12px; font-size: 14px; }
+  .explain .s { margin-top: 4px; color: var(--muted); }
+
+  ol.hints { margin: 0; padding: 0; list-style: none; counter-reset: h; }
+  ol.hints li { counter-increment: h; position: relative; padding: 8px 0 8px 46px; border-top: 1px dashed var(--line); }
+  ol.hints li:first-child { border-top: 0; }
+  ol.hints li::before { content: "L" counter(h); position: absolute; left: 0; top: 9px; font: 600 12px var(--mono); color: var(--warn); background: var(--warn-soft); padding: 1px 7px; border-radius: 4px; }
+  .rich code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; font-size: .9em; }
+  .rich pre { background: var(--code-bg); padding: 8px 10px; border-radius: 6px; font-size: 13px; overflow-x: auto; }
+  .muted { color: var(--muted); }
+
+  .empty { max-width: 560px; margin: 10vh auto; text-align: center; color: var(--muted); }
+  .empty h1 { color: var(--ink); }
+  .empty pre { text-align: left; display: inline-block; background: var(--code-bg); padding: 12px 16px; border-radius: 8px; }
+
+  footer { border-top: 1px solid var(--line); padding: 6px 24px; font-size: 12px; color: var(--muted); display: flex; gap: 18px; flex-wrap: wrap; background: var(--panel); }
+  footer code { font-size: 11px; }
+
+  .spin { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: s .8s linear infinite; display: inline-block; flex: none; margin-top: 3px; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  #toast { position: fixed; bottom: 46px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 8px 16px; border-radius: 6px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 80vw; white-space: pre-wrap; }
+  #toast.show { opacity: .95; }
+
+  @media (max-width: 760px) {
+    header { padding: 10px 16px; gap: 12px; }
+    .overall .meter { display: none; }
+    .layout { grid-template-columns: 1fr; }
+    aside { border-right: 0; border-bottom: 1px solid var(--line); max-height: 38vh; }
+    footer span:not(:first-child) { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">lean<span>-</span>trainer</div>
+  <div class="overall"><div class="meter"><i id="overallBar"></i></div><span id="overallText"></span></div>
+  <button class="btn primary" id="nextBtn">下一题 →</button>
+</header>
+<div class="layout">
+  <aside id="list"></aside>
+  <main id="main"><div class="empty"><span class="spin"></span></div></main>
+</div>
+<footer id="footer"></footer>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const TOKEN = "__LEAN_TRAINER_TOKEN__";
+const STARS = l => "★".repeat(Math.max(1, Math.min(3, l)));
+const STATUS = { new: "未开始", started: "进行中", passed: "已通过" };
+let state = null, selected = null, view = null, busy = false;
+let lastCheck = {}, lastSolution = {};
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function rich(text) {
+  // 提示里的 ```lean 代码块``` 与 `行内代码`
+  const parts = String(text ?? "").split(/```(?:lean4?|)\n?([\s\S]*?)```/);
+  return parts.map((p, i) => i % 2
+    ? `<pre>${esc(p.trim())}</pre>`
+    : esc(p).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\n/g, "<br>")).join("");
+}
+
+function leanHtml(src) {
+  return esc(src)
+    .replace(/\b(theorem|lemma|def|noncomputable|example|by|fun|let|have|show|calc|import)\b/g, '<span class="kw">$1</span>')
+    .replace(/\bsorry\b/g, '<span class="sorry">sorry</span>');
+}
+
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("show"), 3200);
+}
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Lean-Trainer-Token": TOKEN },
+    body: JSON.stringify(body),
+  };
+  const r = await fetch(path, opt);
+  const data = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+  if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+  return data;
+}
+
+async function loadState() {
+  state = await api("/api/state");
+  renderList(); renderHeader(); renderFooter();
+}
+
+function renderHeader() {
+  const t = state.totals;
+  $("#overallBar").style.width = t.total ? `${100 * t.passed / t.total}%` : "0";
+  let s = `已通过 ${t.passed} / ${t.total}`;
+  if (t.variants_total) s += ` · 变式 ${t.variants_passed} / ${t.variants_total}`;
+  $("#overallText").textContent = s;
+}
+
+function renderFooter() {
+  const c = state.config;
+  const errs = state.errors.map(e => `${e.id}×${e.count}`).join("，");
+  $("#footer").innerHTML = `<span>Lean 项目 <code>${esc(c.lean_project || "未配置")}</code></span>`
+    + `<span>lake <code>${esc(c.lake || "未找到")}</code></span>`
+    + (errs ? `<span>常见错误：${esc(errs)}</span>` : "")
+    + `<span style="margin-left:auto">v${esc(state.version)} · 离线运行，不调用任何大模型</span>`;
+}
+
+function row(p, sub) {
+  const active = p.key === selected ? " active" : "";
+  const badge = !sub && p.template
+    ? `<span class="badge" title="可生成变式">↻${p.variants.length ? " " + p.variants.filter(v => v.status === "passed").length + "/" + p.variants.length : ""}</span>` : "";
+  return `<div class="row${sub ? " sub" : ""}${active}" data-key="${esc(p.key)}">
+    <span class="dot ${p.status}"></span>
+    <span class="id">${esc(p.id)}</span>
+    <span class="t">${esc(sub ? p.bindings : p.title)}</span>
+    ${sub ? "" : `<span class="lv">${STARS(p.level)}</span>`}${badge}</div>`;
+}
+
+function renderList() {
+  const el = $("#list");
+  if (!state.sets.length) { el.innerHTML = `<p class="muted" style="padding:0 20px">题库是空的</p>`; return; }
+  el.innerHTML = state.sets.map(s => {
+    const done = s.problems.filter(p => p.status === "passed").length;
+    const rows = s.problems.map(p => row(p, false) + p.variants.map(v => row(v, true)).join("")).join("");
+    return `<div class="set"><div class="set-head"><span class="set-name">${esc(s.name)}</span>
+      <span class="set-count">${done}/${s.problems.length}</span></div>
+      <div class="meter"><i style="width:${s.problems.length ? 100 * done / s.problems.length : 0}%"></i></div>${rows}</div>`;
+  }).join("");
+  el.querySelectorAll(".row").forEach(r => r.onclick = () => select(r.dataset.key));
+}
+
+async function select(key) {
+  selected = key; renderList();
+  try { view = await api(`/api/problem?key=${encodeURIComponent(key)}`); renderMain(); }
+  catch (e) { toast(e.message); }
+}
+
+function renderEmpty() {
+  $("#main").innerHTML = `<div class="empty"><h1>还没有题目</h1>
+    <p>在命令行导入自带题库（会逐题用本机 Lean 校验）：</p>
+    <pre>lean-trainer import problems/core</pre><p>导入完成后刷新本页。</p></div>`;
+}
+
+function renderMain() {
+  const p = view;
+  if (!p) { if (state && !state.sets.length) renderEmpty(); return; }
+  const chk = lastCheck[p.key], sol = lastSolution[p.key];
+  const hintBtn = p.hints_total
+    ? `<button class="btn" id="hintBtn" ${p.hints.length >= p.hints_total ? "disabled" : ""}>提示 <span class="n">${p.hints.length}/${p.hints_total}</span></button>` : "";
+  $("#main").innerHTML = `
+    <div class="crumb"><span>${esc(p.key)}</span><span class="stars">${STARS(p.level)}</span>
+      <span class="status ${p.status}">${STATUS[p.status] || p.status}</span>
+      ${p.attempts ? `<span>已检查 ${p.attempts} 次</span>` : ""}</div>
+    <h1>${esc(p.title)}</h1>
+    ${p.tags.length ? `<div class="tags">${p.tags.map(t => `<span class="tag">${esc(t)}</span>`).join("")}</div>` : ""}
+    ${p.desc ? `<p class="desc">${rich(p.desc)}</p>` : ""}
+    ${p.variant_of ? `<p class="variant-note">↻ ${esc(p.variant_of)} 的变式 · 参数 ${esc(p.bindings)}</p>` : ""}
+    <pre class="lean">${leanHtml(p.statement)}</pre>
+    ${p.file ? `<div class="file">${p.file_exists ? "练习文件：" : "尚未生成："}${esc(p.file)}</div>` : ""}
+    <div class="toolbar">
+      <button class="btn primary" id="startBtn">${p.file_exists ? "在 VS Code 中打开" : "开始这道题"}</button>
+      <button class="btn primary" id="checkBtn" ${p.file_exists ? "" : "disabled"}>判题</button>
+      ${hintBtn}
+      <span class="spacer"></span>
+      ${p.can_variant ? `<button class="btn" id="variantBtn">↻ 换一组参数</button>` : ""}
+      ${p.has_solution ? `<button class="btn" id="solBtn">参考证明</button>` : ""}
+    </div>
+    <div id="checkPanel">${chk ? checkHtml(chk) : ""}</div>
+    ${p.hints.length ? `<section class="card"><h2>提示</h2><ol class="hints">${p.hints.map(h => `<li class="rich">${rich(h)}</li>`).join("")}</ol></section>` : ""}
+    ${sol ? `<section class="card"><h2>参考证明${sol.verified ? "" : "（未在你的 Lean 上校验）"}</h2><pre class="lean">${leanHtml(sol.solution)}</pre>
+      <p class="muted" style="margin:10px 0 0">建议：关掉答案，自己重写一遍再判题。</p></section>` : ""}`;
+  $("#startBtn").onclick = () => run(p.file_exists ? "open" : "start", "#startBtn");
+  $("#checkBtn").onclick = doCheck;
+  if ($("#hintBtn")) $("#hintBtn").onclick = () => run("hint", "#hintBtn");
+  if ($("#variantBtn")) $("#variantBtn").onclick = doVariant;
+  if ($("#solBtn")) $("#solBtn").onclick = doSolution;
+  setBusy(busy);
+}
+
+function checkHtml(r) {
+  if (r.busy) return `<section class="card"><div class="verdict busy"><span class="spin"></span>
+    <div><b>正在用本机 Lean 编译…</b><div class="sub">首次加载 Mathlib 可能需要一两分钟。</div></div></div></section>`;
+  if (r.passed) return `<section class="card"><div class="verdict ok"><div><b>✓ ${esc(r.reason)}</b>
+    <div class="sub">第 ${r.attempts} 次检查通过${r.axioms && r.axioms.length ? " · 公理：" + esc(r.axioms.join(", ")) : ""}</div></div></div>
+    <div class="toolbar" style="margin:0">${r.can_variant ? `<button class="btn" onclick="doVariant()">↻ 换一组参数再练</button>` : ""}
+    <button class="btn primary" onclick="doNext()">下一题 →</button></div></section>`;
+  const msgs = r.messages.map(m => `<div class="msg">
+    <div class="loc"><span class="sev ${esc(m.severity)}">${esc(m.severity)}</span> 第 ${m.line} 行 · 第 ${m.col + 1} 列</div>
+    <pre>${esc(m.text)}</pre>
+    ${m.explain ? `<div class="explain rich">💡 ${rich(m.explain)}${m.suggest ? `<div class="s">建议：${rich(m.suggest)}</div>` : ""}</div>` : ""}
+  </div>`).join("");
+  return `<section class="card"><div class="verdict fail"><div><b>✗ ${esc(r.reason)}</b>
+    ${r.hints_left ? `<div class="sub">还有 ${r.hints_left} 级提示可用。</div>` : ""}</div></div>${msgs}</section>`;
+}
+
+function setBusy(b) {
+  busy = b;
+  document.querySelectorAll("main .btn, #nextBtn").forEach(x => { if (b) x.disabled = true; });
+  if (!b && view) {  // 恢复正常的可用状态
+    const hb = $("#hintBtn"); if (hb) hb.disabled = view.hints.length >= view.hints_total;
+    ["#startBtn", "#variantBtn", "#solBtn", "#nextBtn"].forEach(s => { const e = $(s); if (e) e.disabled = false; });
+    const cb = $("#checkBtn"); if (cb) cb.disabled = !view.file_exists;
+  }
+}
+
+async function run(action, btnSel, extra = {}) {
+  if (busy) return;
+  setBusy(true);
+  try {
+    const r = await api(`/api/${action}`, { key: view.key, ...extra });
+    if (r.problem) view = r.problem;
+    if (action === "start" || action === "open") toast(r.opened ? "已在 VS Code 中打开" : `练习文件：${view.file}`);
+    await loadState(); renderMain();
+    return r;
+  } catch (e) { toast(e.message); }
+  finally { setBusy(false); }
+}
+
+async function doCheck() {
+  if (busy) return;
+  lastCheck[view.key] = { busy: true }; $("#checkPanel").innerHTML = checkHtml(lastCheck[view.key]);
+  setBusy(true);
+  try {
+    const r = await api("/api/check", { key: view.key });
+    lastCheck[view.key] = r; view = r.problem;
+  } catch (e) { delete lastCheck[view.key]; toast(e.message); }
+  finally { setBusy(false); }
+  await loadState(); renderMain();
+}
+
+async function doVariant() {
+  if (busy) return;
+  setBusy(true); toast("正在生成变式，并用本机 Lean 验证参考证明…");
+  try {
+    const r = await api("/api/variant", { key: view.key });
+    view = r.problem; selected = view.key;
+    await loadState(); renderMain();
+    toast(`已生成 ${view.id}（${view.bindings}）`);
+  } catch (e) { toast(e.message); }
+  finally { setBusy(false); }
+}
+
+async function doSolution() {
+  if (!confirm("查看参考证明会记录在进度里。确定要看吗？")) return;
+  const r = await run("solution", "#solBtn");
+  if (r) { lastSolution[view.key] = r; renderMain(); }
+}
+
+async function doNext() {
+  if (busy) return;
+  setBusy(true);
+  try {
+    const r = await api("/api/next", {});
+    if (!r.problem) { toast("🎉 全部题目都通过了！"); return; }
+    view = r.problem; selected = view.key;
+    await loadState(); renderMain();
+  } catch (e) { toast(e.message); }
+  finally { setBusy(false); }
+}
+
+$("#nextBtn").onclick = doNext;
+
+(async () => {
+  try {
+    await loadState();
+    const first = state.current || (state.sets[0] && state.sets[0].problems[0] && state.sets[0].problems[0].key);
+    if (first) await select(first); else renderEmpty();
+  } catch (e) {
+    $("#main").innerHTML = `<div class="empty"><h1>出错了</h1><p>${esc(e.message)}</p></div>`;
+  }
+})();
+</script>
+</body>
+</html>

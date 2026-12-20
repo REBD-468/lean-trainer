@@ -3,17 +3,18 @@
 from __future__ import annotations
 
 import argparse
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-from . import __version__
+from . import __version__, actions
 from .config import Config, ConfigError, default_data_dir, load_config, write_config
 from .errors import load_rules
 from .importers import expand_paths, load_any
-from .judge import check_solution, check_statement, judge_source
+from .judge import check_solution, check_statement
 from .model import Problem
+from .templates import TemplateError, bindings_key, concrete, is_template, validate
+from .project import ENV_ERROR_RE, describe_problems, find_candidates, inspect
 from .runner import run_source
 from .safety import scan
 from .store import Bank, Progress
@@ -34,45 +35,35 @@ def _ctx(args) -> tuple[Config, Bank, Progress]:
 
 
 def _resolve(bank: Bank, prog: Progress, ref: str | None) -> Problem:
-    ref = ref or prog.current
-    if not ref:
-        raise ConfigError("没有指定题目，也没有正在进行的题目。用 `lean-trainer next` 开始。")
-    p = bank.find(ref)
-    if p is None:
-        amb = bank.ambiguous(ref)
-        if len(amb) > 1:
-            raise ConfigError(f"编号 {ref} 在多个题集中出现：{', '.join(amb)}。请写成 集合/编号。")
-        raise ConfigError(f"题库里没有题目 {ref}。用 `lean-trainer list` 查看。")
-    return p
-
-
-def _exercise_file(cfg: Config, p: Problem) -> Path:
-    safe_set = "".join(c if c.isalnum() else "_" for c in p.problem_set)
-    safe_id = "".join(c if c.isalnum() else "_" for c in p.id)
-    return cfg.exercise_path() / safe_set / f"P{safe_id}.lean"
-
-
-def _open(cfg: Config, path: Path) -> None:
-    if not cfg.open_with_code:
-        return
-    code = shutil.which("code") or shutil.which("code.cmd")
-    if code:
-        try:
-            subprocess.Popen([code, str(cfg.lean_project), str(path)])
-        except OSError:
-            pass
+    return actions.resolve(bank, prog, ref)
 
 
 # ---------------------------------------------------------------- 命令实现
 
 
+def _suggest_candidates(proj: Path) -> None:
+    cands = [c for c in find_candidates(proj) if c != proj]
+    if cands:
+        _out("  在它下面找到了这些依赖 Mathlib 的 Lake 项目，lean_project 应该填其中一个：")
+        for c in cands:
+            _out(f"    {c}")
+    else:
+        _out("  没有在它下面找到依赖 Mathlib 的 Lake 项目。创建方法：")
+        _out("    lake +leanprover-community/mathlib4:lean-toolchain new practice math")
+        _out("    cd practice && lake exe cache get && lake build")
+
+
 def cmd_init(args) -> int:
     proj = Path(args.lean_project).expanduser()
-    if not proj.is_dir():
-        _out(f"✗ 目录不存在：{proj}")
+    info = inspect(proj)
+    problems = describe_problems(info)
+    if not info.exists or info.lakefile is None:
+        for m in problems:
+            _out(f"✗ {m}")
+        _suggest_candidates(proj)
         return 1
-    if not any((proj / n).exists() for n in ("lakefile.toml", "lakefile.lean")):
-        _out(f"⚠ {proj} 下没有 lakefile.toml / lakefile.lean，它可能不是 Lake 项目。")
+    for m in problems:
+        _out(f"⚠ {m}")
     target = Path(args.output) if args.output else default_data_dir() / "config.toml"
     if target.exists() and not args.force:
         _out(f"✗ 配置已存在：{target}（加 --force 覆盖）")
@@ -91,16 +82,33 @@ def cmd_doctor(args) -> int:
     if not cfg.lean_project or not cfg.lean_project.is_dir():
         _out(f"✗ lean_project 无效：{cfg.lean_project}")
         return 1
-    _out(f"✓ Lean 项目：{cfg.lean_project}")
+    info = inspect(cfg.lean_project)
+    if info.lakefile is None:
+        _out(f"✗ Lean 项目：{cfg.lean_project}")
+        for m in describe_problems(info):
+            _out(f"  {m}")
+        _suggest_candidates(cfg.lean_project)
+        _out("  改好后重新运行：lean-trainer init --lean-project <正确路径> --force")
+        return 1
+    _out(f"✓ Lean 项目：{cfg.lean_project}（{info.lakefile.name}）")
+    if info.toolchain:
+        _out(f"  项目 Lean 版本：{info.toolchain}")
+    mark = "⚠" if info.ok else "✗"  # 只缺编译缓存时仍继续做 import 测试
+    for m in describe_problems(info):
+        _out(f"{mark} {m}")
+    ok = info.ok
     if not cfg.lake:
         _out("✗ 找不到 lake（请在配置里写明 lake 路径）")
         return 1
     _out(f"✓ lake：{' '.join(cfg.lake)}")
     try:
-        ver = subprocess.run([*cfg.lake, "env", "lean", "--version"], cwd=cfg.lean_project, capture_output=True, text=True, timeout=120)
+        ver = subprocess.run([*cfg.lake, "env", "lean", "--version"], cwd=cfg.lean_project, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
         _out(f"  Lean 版本：{(ver.stdout or ver.stderr).strip()}")
     except Exception as e:  # noqa: BLE001
         _out(f"✗ 无法运行 lake：{e}")
+        return 1
+    if not ok:
+        _out("先解决上面的问题，再运行 lean-trainer doctor。")
         return 1
     _out("… 正在测试 import Mathlib（首次可能需要一两分钟）")
     res = run_source(cfg, "import Mathlib\n\nexample : (2 : ℝ) + 2 = 4 := by norm_num\n", stem="Doctor")
@@ -135,6 +143,12 @@ def cmd_import(args) -> int:
                 _out(f"✗ {label}：包含可能执行代码的写法（{'；'.join(flags)}）。确认可信后加 --allow-unsafe 重新导入。")
                 failed += 1
                 continue
+            try:
+                validate(p)
+            except TemplateError as e:
+                _out(f"✗ {label}：模板错误：{e}")
+                failed += 1
+                continue
             if p.key in bank.problems and not args.replace:
                 _out(f"- {label}：已存在，跳过（加 --replace 覆盖）")
                 skipped += 1
@@ -142,8 +156,13 @@ def cmd_import(args) -> int:
             if args.no_compile:
                 p.verified = "unverified"
             else:
-                _out(f"… 校验 {label}")
-                ok, msg = check_statement(cfg, p)
+                q = concrete(p)  # 模板题用默认参数实例化后校验
+                _out(f"… 校验 {label}" + (f"（默认参数 {bindings_key(q.bindings)}）" if is_template(p) else ""))
+                ok, msg = check_statement(cfg, q)
+                if not ok and ENV_ERROR_RE.search(msg):
+                    _out(f"✗ Lean 环境有问题，导入中止（不是题目的错）：\n{msg}")
+                    _out("  请先运行 lean-trainer doctor 按提示修好环境，再重新导入。")
+                    return 3
                 if not ok:
                     _out(f"✗ {label}：{msg}")
                     p.verified = "failed"
@@ -153,18 +172,22 @@ def cmd_import(args) -> int:
                 else:
                     p.verified = "statement_ok"
                     if p.solution:
-                        ok2, msg2 = check_solution(cfg, p, rules)
+                        ok2, msg2 = check_solution(cfg, q, rules)
                         if ok2:
                             p.verified = "solution_ok"
                         else:
                             _out(f"⚠ {label}：参考证明未通过，题目仍会导入，但不会展示该参考证明。\n  {msg2}")
                             p.notes = (p.notes + "\n参考证明未通过校验。").strip()
                             p.solution = None
+                            if is_template(p):
+                                _out("  （没有可用的参考证明，这道题暂时无法生成变式）")
+            if args.replace:
+                bank.remove_variants(p.key)
             bank.add(p, replace=args.replace)
             added += 1
-            _out(f"✓ {label}  [{p.verified}]")
+            _out(f"✓ {label}  [{p.verified}]" + ("  ↻ 可生成变式" if is_template(p) and p.solution else ""))
     bank.save()
-    _out(f"\n导入完成：新增/更新 {added}，跳过 {skipped}，失败 {failed}。题库共 {len(bank.problems)} 题。")
+    _out(f"\n导入完成：新增/更新 {added}，跳过 {skipped}，失败 {failed}。题库共 {len(bank.bases())} 题。")
     return 0 if failed == 0 else 2
 
 
@@ -177,46 +200,44 @@ def cmd_list(args) -> int:
         if args.set and s != args.set:
             continue
         _out(f"\n[{s}]")
-        for p in bank.ordered():
+        for p in bank.bases():
             if p.problem_set != s:
                 continue
             rec = prog.records.get(p.key)
             mark = {"passed": "✓", "started": "…"}.get(rec.status if rec else "new", " ")
             cur = " ←当前" if prog.current == p.key else ""
-            _out(f"  {mark} {p.id:<6} {STARS.get(p.level, '★'):<4} {p.title}{cur}")
+            extra = ""
+            if is_template(p):
+                vs = bank.variants_of(p.key)
+                done = sum(1 for v in vs if prog.records.get(v.key) and prog.records[v.key].status == "passed")
+                extra = f"  ↻ 变式 {done}/{len(vs)}" if vs else "  ↻"
+                if prog.current and prog.current.startswith(p.key + "~"):
+                    cur = f" ←当前（变式 {prog.current.split('/', 1)[1]}）"
+            _out(f"  {mark} {p.id:<6} {STARS.get(p.level, '★'):<4} {p.title}{extra}{cur}")
     return 0
 
 
 def _start(cfg: Config, bank: Bank, prog: Progress, p: Problem, force: bool = False) -> int:
-    path = _exercise_file(cfg, p)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists() and not force:
-        _out(f"继续练习（文件已存在）：{path}")
-    else:
-        path.write_text(p.exercise_source(), encoding="utf-8", newline="\n")
-        _out(f"已生成练习文件：{path}")
-    rec = prog.get(p.key)
-    rec.file = str(path)
-    if rec.status == "new":
-        rec.status = "started"
-    prog.current = p.key
-    prog.save()
+    r = actions.start(cfg, prog, p, force=force)
+    _out(f"已生成练习文件：{r.path}" if r.created else f"继续练习（文件已存在）：{r.path}")
     _out("")
     _out(f"题目 {p.id} {STARS.get(p.level, '★')}  {p.title}")
+    if p.variant_of:
+        _out(f"  （{p.variant_of} 的变式，参数 {bindings_key(p.bindings)}）")
     if p.desc:
         _out(f"  {p.desc}")
     _out("\n写完证明后运行：lean-trainer check     需要提示：lean-trainer hint")
-    _open(cfg, path)
+    actions.open_in_code(cfg, r.path)
     return 0
 
 
 def cmd_next(args) -> int:
     cfg, bank, prog = _ctx(args)
-    for p in bank.ordered():
+    for p in bank.bases():
         if args.set and p.problem_set != args.set:
             continue
         if prog.get(p.key).status != "passed":
-            return _start(cfg, bank, prog, p)
+            return _start(cfg, bank, prog, concrete(p))
     _out("🎉 这个范围内的题目都通过了！可以导入更多题目。")
     return 0
 
@@ -234,55 +255,40 @@ def cmd_reset(args) -> int:
 def cmd_check(args) -> int:
     cfg, bank, prog = _ctx(args)
     p = _resolve(bank, prog, args.problem)
-    path = Path(args.file) if args.file else _exercise_file(cfg, p)
-    if not path.is_file():
-        _out(f"找不到练习文件：{path}。先运行 lean-trainer start {p.id}")
-        return 1
-    rules = load_rules(cfg.data_dir / "errors.toml")
     _out(f"… 正在用本机 Lean 检查 {p.key}")
-    v = judge_source(cfg, p, path.read_text(encoding="utf-8"), rules)
-    rec = prog.get(p.key)
-    rec.attempts += 1
-    if v.passed:
-        prog.mark_passed(p.key)
-        prog.save()
-        _out(f"✅ {v.reason}  题目 {p.id} 完成（第 {rec.attempts} 次检查）。")
-        if v.axioms:
-            _out(f"   使用的公理：{', '.join(v.axioms)}")
-        _out("   下一题：lean-trainer next")
+    r = actions.check(cfg, bank, prog, p, Path(args.file) if args.file else None)
+    if r.passed:
+        _out(f"✅ {r.reason}  题目 {p.id} 完成（第 {r.attempts} 次检查）。")
+        if r.axioms:
+            _out(f"   使用的公理：{', '.join(r.axioms)}")
+        if r.can_variant:
+            _out("   换一组参数再练一次：lean-trainer variant      下一题：lean-trainer next")
+        else:
+            _out("   下一题：lean-trainer next")
         return 0
-    prog.note_errors(p.key, v.error_kinds)
-    prog.save()
-    _out(f"❌ {v.reason}")
-    seen: set[str] = set()
-    for msg, rule in v.explained[:6]:
+    _out(f"❌ {r.reason}")
+    for m in r.messages[:6]:
         _out("")
-        _out("  " + msg.short().replace("\n", "\n  "))
-        if rule and rule.id not in seen:
-            seen.add(rule.id)
-            _out(f"  💡 {rule.explain}")
-            if rule.suggest:
-                _out(f"     建议：{rule.suggest}")
-    if rec.hints_shown < len(p.hints):
-        _out(f"\n还有 {len(p.hints) - rec.hints_shown} 级提示可用：lean-trainer hint")
+        _out("  " + f"第 {m.line} 行第 {m.col + 1} 列 [{m.severity}] {m.text}".replace("\n", "\n  "))
+        if m.explain:
+            _out(f"  💡 {m.explain}")
+            if m.suggest:
+                _out(f"     建议：{m.suggest}")
+    if r.hints_left:
+        _out(f"\n还有 {r.hints_left} 级提示可用：lean-trainer hint")
     return 1
 
 
 def cmd_hint(args) -> int:
     _, bank, prog = _ctx(args)
     p = _resolve(bank, prog, args.problem)
-    rec = prog.get(p.key)
     if not p.hints:
         _out("这道题没有预置提示。可以试试 `exact?` / `apply?`，或看看报错解释。")
         return 0
-    if args.all:
-        rec.hints_shown = len(p.hints)
-    elif rec.hints_shown < len(p.hints):
-        rec.hints_shown += 1
-    prog.save()
-    for i, h in enumerate(p.hints[: rec.hints_shown], 1):
+    shown = actions.next_hint(prog, p, show_all=args.all)
+    for i, h in enumerate(shown, 1):
         _out(f"[L{i}] {h}")
-    if rec.hints_shown >= len(p.hints):
+    if len(shown) >= len(p.hints):
         _out("\n（提示已全部给出。实在卡住可以 `lean-trainer solution` 看参考证明。）")
     return 0
 
@@ -297,26 +303,45 @@ def cmd_solution(args) -> int:
         ans = input("看答案会记录在进度里。确定要看吗？[y/N] ").strip().lower()
         if ans not in ("y", "yes"):
             return 0
-    prog.get(p.key).viewed_solution = True
-    prog.save()
+    text = actions.reveal_solution(prog, p)
     tag = "" if p.verified == "solution_ok" else "（注意：此参考证明尚未在你的 Lean 上编译校验）"
     _out(f"参考证明 {tag}\n")
-    _out(p.statement)
-    _out(p.solution)
+    _out(text)
     _out("\n建议：关掉答案，自己重写一遍再 check。")
     return 0
 
 
+def cmd_variant(args) -> int:
+    cfg, bank, prog = _ctx(args)
+    try:
+        v = actions.make_variant(cfg, bank, prog, args.problem, seed=args.seed, tries=args.tries, log=_out)
+    except actions.ActionError as e:
+        _out(str(e))
+        return 1
+    if v is None:
+        _out("没能生成可用的变式（尝试的参数组合下参考证明都没通过）。可以加 --tries 多试几组，或检查题目模板。")
+        return 1
+    return _start(cfg, bank, prog, v)
+
+
 def cmd_progress(args) -> int:
     _, bank, prog = _ctx(args)
-    total = len(bank.problems)
-    passed = [k for k in bank.order if prog.records.get(k) and prog.records[k].status == "passed"]
-    _out(f"已通过 {len(passed)} / {total}")
+    bases = bank.bases()
+
+    def passed(key: str) -> bool:
+        r = prog.records.get(key)
+        return bool(r and r.status == "passed")
+
+    n_pass = sum(1 for p in bases if passed(p.key))
+    _out(f"已通过 {n_pass} / {len(bases)}")
     for s in bank.sets():
-        keys = [p.key for p in bank.ordered() if p.problem_set == s]
-        n = sum(1 for k in keys if k in passed)
+        keys = [p.key for p in bases if p.problem_set == s]
+        n = sum(1 for k in keys if passed(k))
         bar = "█" * round(20 * n / max(1, len(keys)))
         _out(f"  {s:<16} {bar:<20} {n}/{len(keys)}")
+    variants = [p for p in bank.ordered() if p.variant_of]
+    if variants:
+        _out(f"变式题：已通过 {sum(1 for v in variants if passed(v.key))} / 已生成 {len(variants)}")
     if prog.current:
         _out(f"当前题目：{prog.current}")
     if prog.error_counts:
@@ -326,6 +351,12 @@ def cmd_progress(args) -> int:
     if sol:
         _out("看过答案的题（建议重做）：" + "，".join(sol))
     return 0
+
+
+def cmd_serve(args) -> int:
+    from .web import serve
+
+    return serve(args.config, port=args.port, open_browser=not args.no_browser, out=_out)
 
 
 def cmd_remove_set(args) -> int:
@@ -393,8 +424,19 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("-y", "--yes", action="store_true")
     s.set_defaults(func=cmd_solution)
 
+    s = sub.add_parser("variant", help="为模板题生成一道新变式（参考证明先用本机 Lean 验证）")
+    s.add_argument("problem", nargs="?", help="题目编号（默认当前题）")
+    s.add_argument("--seed", type=int, help="随机种子（便于复现）")
+    s.add_argument("--tries", type=int, default=3, help="最多尝试几组参数（默认 3）")
+    s.set_defaults(func=cmd_variant)
+
     s = sub.add_parser("progress", help="查看进度")
     s.set_defaults(func=cmd_progress)
+
+    s = sub.add_parser("serve", help="启动本地网页界面（只在本机可访问）")
+    s.add_argument("--port", type=int, default=8765)
+    s.add_argument("--no-browser", action="store_true", help="不自动打开浏览器")
+    s.set_defaults(func=cmd_serve)
 
     s = sub.add_parser("remove-set", help="从题库删除一个题集")
     s.add_argument("set")
