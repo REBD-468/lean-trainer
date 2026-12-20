@@ -20,6 +20,15 @@ path = args[2]
 src = open(path, encoding="utf-8").read()
 import os
 
+if os.environ.get("FAKE_LAKE_HANG"):
+    # 模拟“lake 启动的 lean 卡住”：起一个长时间运行的子进程，并把它的 pid 写到文件里
+    import subprocess
+
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    open(os.environ["FAKE_LAKE_HANG"], "w").write(str(child.pid))
+    child.wait()
+    sys.exit(0)
+
 if os.environ.get("FAKE_LAKE_NO_MATHLIB") and "import Mathlib" in src:
     # 模拟真机日志：项目路径不对时的输出
     print(f"{path}:1:0: error: unknown module prefix 'Mathlib'\n\nNo directory 'Mathlib' or file 'Mathlib.olean' in the search path entries:\nc:\\toolchain\\lib\\lean")

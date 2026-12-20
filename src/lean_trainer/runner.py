@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import os
 import re
+import signal
 import subprocess
+import sys
 import tempfile
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -36,6 +40,7 @@ class LeanResult:
     stderr: str
     messages: list[LeanMessage] = field(default_factory=list)
     timed_out: bool = False
+    elapsed: float = 0.0  # 秒
 
     @property
     def errors(self) -> list[LeanMessage]:
@@ -72,31 +77,65 @@ def parse_output(out: str) -> list[LeanMessage]:
     return msgs
 
 
+def _kill_tree(proc: subprocess.Popen) -> None:
+    """结束 lake 以及它启动的 lean 子进程。
+
+    只结束 lake.exe 的话，Windows 上 lean.exe 会留在后台继续占用内存和 CPU，
+    让下一次判题更慢。
+    """
+    try:
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=30)
+        else:
+            os.killpg(proc.pid, signal.SIGKILL)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        proc.kill()
+    except OSError:
+        pass
+
+
 def run_file(cfg: Config, file: Path) -> LeanResult:
     lake = cfg.require_lake()
     cwd = cfg.lean_project or file.parent
+    kwargs: dict = {}
+    if sys.platform == "win32":
+        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        kwargs["start_new_session"] = True  # 自成进程组，超时时整组结束
+    t0 = time.monotonic()
     try:
-        proc = subprocess.run(
+        proc = subprocess.Popen(
             [*lake, "env", "lean", str(file)],
             cwd=str(cwd),
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=cfg.timeout_sec,
+            **kwargs,
         )
-    except subprocess.TimeoutExpired as e:
-        out = e.stdout if isinstance(e.stdout, str) else (e.stdout or b"").decode("utf-8", "replace")
-        return LeanResult(-1, out, "", parse_output(out), timed_out=True)
     except FileNotFoundError:
         return LeanResult(-1, "", f"无法启动 lake：{lake[0]}", [LeanMessage("error", 0, 0, f"无法启动 lake：{lake[0]}")])
-    combined = proc.stdout + ("\n" + proc.stderr if proc.stderr else "")
+    try:
+        stdout, stderr = proc.communicate(timeout=cfg.timeout_sec)
+    except subprocess.TimeoutExpired:
+        _kill_tree(proc)
+        try:
+            stdout, stderr = proc.communicate(timeout=30)
+        except subprocess.TimeoutExpired:
+            stdout, stderr = "", ""
+        out = stdout or ""
+        return LeanResult(-1, out, stderr or "", parse_output(out), timed_out=True, elapsed=time.monotonic() - t0)
+    elapsed = time.monotonic() - t0
+    combined = stdout + ("\n" + stderr if stderr else "")
     msgs = parse_output(combined)
     if proc.returncode != 0 and not msgs:
         # 比如 lake 本身报错（不在 Lean 项目里、找不到 Mathlib）
-        detail = (proc.stderr or proc.stdout).strip()[:2000]
+        detail = (stderr or stdout).strip()[:2000]
         msgs.append(LeanMessage("error", 0, 0, detail or f"lake 退出码 {proc.returncode}"))
-    return LeanResult(proc.returncode, combined, proc.stderr, msgs)
+    return LeanResult(proc.returncode, combined, stderr, msgs, elapsed=elapsed)
 
 
 def run_source(cfg: Config, source: str, stem: str = "LeanTrainerCheck") -> LeanResult:

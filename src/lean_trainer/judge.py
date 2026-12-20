@@ -43,6 +43,15 @@ class Verdict:
         return [r.id for _, r in self.explained if r]
 
 
+def timeout_reason(limit: int) -> str:
+    return (
+        f"编译超时（超过 {limit} 秒），已结束本次启动的 Lean 进程。"
+        "最常见的原因是内存不够：VS Code 里的 Lean 也在加载 Mathlib，两份同时加载会占用大量内存。"
+        "可以等 VS Code 的 Infoview 显示出目标后再判题，或者关掉 VS Code 里其他打开的 Lean 文件；"
+        "也可以在配置里调大 timeout_sec。"
+    )
+
+
 def _with_axiom_probe(source: str, theorem_name: str) -> str:
     return source.rstrip() + f"\n\n#print axioms {theorem_name}\n"
 
@@ -53,7 +62,7 @@ def judge_source(cfg: Config, problem: Problem, source: str, rules: list[ErrorRu
     res = run_source(cfg, _with_axiom_probe(source, problem.theorem_name), stem="Check")
     explained = [(m, explain(m.text, rules)) for m in res.messages if m.severity in ("error", "warning")]
     if res.timed_out:
-        return Verdict(False, f"编译超时（>{cfg.timeout_sec}s）。可在配置里调大 timeout_sec。", res, explained)
+        return Verdict(False, timeout_reason(cfg.timeout_sec), res, explained)
     if res.errors:
         return Verdict(False, f"有 {len(res.errors)} 个错误。", res, explained)
     if res.uses_sorry:

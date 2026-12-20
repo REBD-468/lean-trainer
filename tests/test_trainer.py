@@ -256,3 +256,39 @@ def test_import_aborts_on_env_error(tmp_path, monkeypatch, capsys):
     assert rc == 3
     assert out.count("校验 core/") == 1  # 第一题就中止，不会刷 20 遍
     assert "环境有问题" in out
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="用 /proc 检查进程状态；Windows 上由 taskkill /T 负责")
+def test_timeout_kills_child_process(tmp_path, monkeypatch):
+    """超时时要连同 lake 启动的子进程一起结束，否则 Windows 上 lean.exe 会留在后台。"""
+    import os
+    import time
+
+    from lean_trainer.judge import judge_source
+
+    pidfile = tmp_path / "child.pid"
+    monkeypatch.setenv("FAKE_LAKE_HANG", str(pidfile))
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    cfg = Config(lean_project=proj, lake=FAKE_LAKE, data_dir=tmp_path / "d", timeout_sec=2, open_with_code=False)
+    p = _problem()
+    t0 = time.monotonic()
+    v = judge_source(cfg, p, p.with_proof(p.solution), load_rules())
+    assert not v.passed and "超时" in v.reason and v.result.timed_out
+    assert time.monotonic() - t0 < 20
+    child = int(pidfile.read_text())
+    for _ in range(50):
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            break
+        # 已退出但未被回收的僵尸进程也算结束
+        try:
+            with open(f"/proc/{child}/stat") as f:
+                if f.read().split()[2] == "Z":
+                    break
+        except OSError:
+            break
+        time.sleep(0.1)
+    else:
+        raise AssertionError("子进程在超时后仍在运行")

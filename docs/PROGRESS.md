@@ -6,7 +6,7 @@
 
 - 版本：0.3.0（M1 已真机验证；M2 变式题、M3 网页界面已实现，待真机验证）
 - 最后更新：2026-12-18 · 设备：cloud（Claude 工作区，未安装 Lean）
-- 测试：`pytest` 27 项全部通过（使用 fake_lake 模拟）；网页用 headless Chrome 截图检查过（浅色/深色/窄屏）
+- 测试：`pytest` 28 项全部通过（使用 fake_lake 模拟）；网页用 headless Chrome 截图检查过（浅色/深色/窄屏）
 
 ## 已完成
 
@@ -28,6 +28,8 @@
 
 ## 待验证（需要装有 Lean + Mathlib 的机器）
 
+- [ ] 判题超时（2026-12-20，DELL 机，网页判 1.1 超过 300 秒）：缓存与版本均正常，怀疑 VS Code 与判题同时加载 Mathlib 导致内存不足。
+      已修：超时后用 taskkill /T 结束整棵进程树（原先只结束 lake.exe，lean.exe 会残留）；超时提示给出原因与建议。待复测并记录单次判题耗时
 - [ ] M3：Windows 上 `lean-trainer serve` 能启动并自动打开浏览器；“在 VS Code 中打开”能拉起 VS Code（依赖 `code` 在 PATH 中）；判题时页面显示等待状态，长时间编译不超时
 
 - [ ] M2：`lean-trainer import problems/core --replace` 后 1.2/2.3/3.3/4.5 仍为 solution_ok（3.3 的参考证明改成了 ε = l − l/m，未在真机编译过）
