@@ -98,8 +98,11 @@ def test_full_flow(server):
     f = Path(r["problem"]["file"])
     f.write_text(f.read_text(encoding="utf-8").replace("  sorry", "  nlinarith [BAD]"), encoding="utf-8")
     code, r = _j(_req(app, "/api/check", {"key": "core/2.1"}))
-    assert r["passed"] is False
+    assert r["passed"] is False and "elapsed" in r
     assert r["messages"][0]["rule_id"] == "unknown-identifier" and r["messages"][0]["explain"]
+    # 网页显示的练习文件内容与报错行号对得上
+    src_lines = r["problem"]["source"].splitlines()
+    assert "BAD" in src_lines[r["messages"][0]["line"] - 1]
     f.write_text(f.read_text(encoding="utf-8").replace("nlinarith [BAD]", "nlinarith"), encoding="utf-8")
     code, r = _j(_req(app, "/api/check", {"key": "core/2.1"}))
     assert r["passed"] is True and r["attempts"] == 3

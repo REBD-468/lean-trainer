@@ -122,6 +122,7 @@ class CheckResult:
     messages: list[MessageView] = field(default_factory=list)
     hints_left: int = 0
     can_variant: bool = False
+    elapsed: float = 0.0  # 编译用时（秒）
 
 
 def check(cfg: Config, bank: Bank, prog: Progress, p: Problem, file: Path | None = None) -> CheckResult:
@@ -157,6 +158,7 @@ def check(cfg: Config, bank: Bank, prog: Progress, p: Problem, file: Path | None
         messages=msgs,
         hints_left=max(0, len(p.hints) - rec.hints_shown),
         can_variant=can_variant(bank, p),
+        elapsed=v.result.elapsed if v.result else 0.0,
     )
 
 

@@ -292,3 +292,22 @@ def test_timeout_kills_child_process(tmp_path, monkeypatch):
         time.sleep(0.1)
     else:
         raise AssertionError("子进程在超时后仍在运行")
+
+
+def test_sysinfo_smoke():
+    from lean_trainer import sysinfo
+
+    m = sysinfo.memory()
+    if m is not None:
+        assert m.total > 0
+    p = sysinfo.lean_processes()
+    if p is not None:
+        assert p.count >= 0
+    assert isinstance(sysinfo.resource_note(), str)
+
+
+def test_doctor_reports_timing(tmp_path, capsys):
+    proj = _make_project(tmp_path / "p")
+    assert main(_conf(tmp_path, proj) + ["doctor"]) == 0
+    out = capsys.readouterr().out
+    assert "加载耗时" in out and "内存" in out

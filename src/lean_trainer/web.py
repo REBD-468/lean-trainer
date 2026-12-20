@@ -27,6 +27,9 @@ from .store import Bank, Progress
 from .templates import TemplateError, bindings_key, is_template
 
 
+MAX_SOURCE = 200_000  # 练习文件超过这个大小就不在网页里显示
+
+
 class App:
     def __init__(self, config_path: str | None):
         self.config_path = config_path
@@ -92,10 +95,13 @@ class App:
     def problem_view(self, bank: Bank, prog: Progress, p: Problem) -> dict:
         cfg = load_config(self.config_path)
         rec = prog.get(p.key)
+        source = ""
         try:
             path = actions.exercise_file(cfg, p)
             path_s, exists = str(path), path.is_file()
-        except ConfigError:
+            if exists and path.stat().st_size <= MAX_SOURCE:
+                source = path.read_text(encoding="utf-8", errors="replace")
+        except (ConfigError, OSError):
             path_s, exists = "", False
         return {
             "key": p.key,
@@ -117,6 +123,7 @@ class App:
             "can_variant": actions.can_variant(bank, p),
             "file": path_s,
             "file_exists": exists,
+            "source": source,
             "current": prog.current == p.key,
         }
 
@@ -152,6 +159,7 @@ class App:
                     "messages": [asdict(m) for m in r.messages],
                     "hints_left": r.hints_left,
                     "can_variant": r.can_variant,
+                    "elapsed": round(r.elapsed, 1),
                     "problem": self.problem_view(bank, prog, p),
                 }
             if action == "hint":

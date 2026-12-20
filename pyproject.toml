@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lean-trainer"
-version = "0.3.0"
+version = "0.3.1"
 description = "离线 Lean 4 数学形式化练习器：导入题目、调用本机 Lean 判题、分级提示、进度追踪。运行时不需要任何大模型。"
 readme = "README.md"
 requires-python = ">=3.11"

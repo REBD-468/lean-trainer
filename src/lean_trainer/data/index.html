@@ -99,11 +99,22 @@
   .sorry { color: var(--bad); font-weight: 600; }
   .file { font-size: 12px; color: var(--muted); margin-top: 8px; font-family: var(--mono); word-break: break-all; }
 
+  .src { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; font: 13.5px/1.6 var(--mono); padding: 10px 0; margin: 0; }
+  .src .ln { display: flex; white-space: pre; padding: 0 16px 0 0; }
+  .src .ln > b { flex: none; width: 44px; text-align: right; padding-right: 14px; color: var(--muted); font-weight: 400; user-select: none; }
+  .src .ln.err { background: var(--bad-soft); }
+  .src .ln.err > b { color: var(--bad); font-weight: 600; }
+  .src .ln.warn { background: var(--warn-soft); }
+  .src .ln.flash { outline: 2px solid var(--bad); outline-offset: -2px; }
+  .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 12px; }
+  .card-head h2 { margin: 0; }
+  .card-head .muted { font-size: 12px; }
+  .msg .loc a { color: inherit; cursor: pointer; text-decoration: underline dotted; }
   .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 26px; }
   .toolbar .spacer { flex: 1; }
 
   section.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 18px 20px; margin-bottom: 18px; }
-  section.card > h2 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+  section.card > h2, .card-head h2 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
 
   .verdict { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 8px; margin-bottom: 12px; }
   .verdict.ok { background: var(--good-soft); color: var(--good); }
@@ -287,6 +298,7 @@ function renderMain() {
       ${p.has_solution ? `<button class="btn" id="solBtn">参考证明</button>` : ""}
     </div>
     <div id="checkPanel">${chk ? checkHtml(chk) : ""}</div>
+    ${p.source ? srcHtml(p.source, chk) : ""}
     ${p.hints.length ? `<section class="card"><h2>提示</h2><ol class="hints">${p.hints.map(h => `<li class="rich">${rich(h)}</li>`).join("")}</ol></section>` : ""}
     ${sol ? `<section class="card"><h2>参考证明${sol.verified ? "" : "（未在你的 Lean 上校验）"}</h2><pre class="lean">${leanHtml(sol.solution)}</pre>
       <p class="muted" style="margin:10px 0 0">建议：关掉答案，自己重写一遍再判题。</p></section>` : ""}`;
@@ -298,20 +310,41 @@ function renderMain() {
   setBusy(busy);
 }
 
+function srcHtml(src, chk) {
+  const sev = {};
+  if (chk && chk.messages) for (const m of chk.messages) {
+    if (m.severity === "error") sev[m.line] = "err";
+    else if (!sev[m.line]) sev[m.line] = "warn";
+  }
+  const lines = src.replace(/\n$/, "").split("\n");
+  const body = lines.map((l, i) => `<div class="ln ${sev[i + 1] || ""}" id="L${i + 1}"><b>${i + 1}</b>${leanHtml(l) || " "}</div>`).join("");
+  const stale = chk && chk.source !== undefined && chk.source !== src;
+  return `<section class="card"><div class="card-head"><h2>练习文件</h2>
+    <span class="muted">${stale ? "文件在判题后改过，高亮可能对不上，请重新判题" : "在 VS Code 里保存后，回到本页会自动刷新"}</span></div>
+    <pre class="src">${body}</pre></section>`;
+}
+
+function jump(line) {
+  const el = document.getElementById("L" + line);
+  if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1200);
+}
+
 function checkHtml(r) {
   if (r.busy) return `<section class="card"><div class="verdict busy"><span class="spin"></span>
     <div><b>正在用本机 Lean 编译…</b><div class="sub">首次加载 Mathlib 可能需要一两分钟。</div></div></div></section>`;
   if (r.passed) return `<section class="card"><div class="verdict ok"><div><b>✓ ${esc(r.reason)}</b>
-    <div class="sub">第 ${r.attempts} 次检查通过${r.axioms && r.axioms.length ? " · 公理：" + esc(r.axioms.join(", ")) : ""}</div></div></div>
+    <div class="sub">第 ${r.attempts} 次检查通过 · 用时 ${Math.round(r.elapsed || 0)} 秒${r.axioms && r.axioms.length ? " · 公理：" + esc(r.axioms.join(", ")) : ""}</div></div></div>
     <div class="toolbar" style="margin:0">${r.can_variant ? `<button class="btn" onclick="doVariant()">↻ 换一组参数再练</button>` : ""}
     <button class="btn primary" onclick="doNext()">下一题 →</button></div></section>`;
   const msgs = r.messages.map(m => `<div class="msg">
-    <div class="loc"><span class="sev ${esc(m.severity)}">${esc(m.severity)}</span> 第 ${m.line} 行 · 第 ${m.col + 1} 列</div>
+    <div class="loc"><span class="sev ${esc(m.severity)}">${esc(m.severity)}</span> <a onclick="jump(${Number(m.line)})">第 ${m.line} 行 · 第 ${m.col + 1} 列</a></div>
     <pre>${esc(m.text)}</pre>
     ${m.explain ? `<div class="explain rich">💡 ${rich(m.explain)}${m.suggest ? `<div class="s">建议：${rich(m.suggest)}</div>` : ""}</div>` : ""}
   </div>`).join("");
   return `<section class="card"><div class="verdict fail"><div><b>✗ ${esc(r.reason)}</b>
-    ${r.hints_left ? `<div class="sub">还有 ${r.hints_left} 级提示可用。</div>` : ""}</div></div>${msgs}</section>`;
+    <div class="sub">用时 ${Math.round(r.elapsed || 0)} 秒${r.hints_left ? ` · 还有 ${r.hints_left} 级提示可用` : ""}</div></div></div>${msgs}</section>`;
 }
 
 function setBusy(b) {
@@ -343,7 +376,7 @@ async function doCheck() {
   setBusy(true);
   try {
     const r = await api("/api/check", { key: view.key });
-    lastCheck[view.key] = r; view = r.problem;
+    r.source = r.problem.source; lastCheck[view.key] = r; view = r.problem;
   } catch (e) { delete lastCheck[view.key]; toast(e.message); }
   finally { setBusy(false); }
   await loadState(); renderMain();
@@ -380,6 +413,15 @@ async function doNext() {
 }
 
 $("#nextBtn").onclick = doNext;
+
+// 从 VS Code 切回来时刷新题目（练习文件内容可能变了）
+window.addEventListener("focus", async () => {
+  if (busy || !view) return;
+  try {
+    const v = await api(`/api/problem?key=${encodeURIComponent(view.key)}`);
+    if (v.source !== view.source || v.file_exists !== view.file_exists) { view = v; renderMain(); }
+  } catch (e) { /* 忽略 */ }
+});
 
 (async () => {
   try {

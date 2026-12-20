@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import __version__, actions
+from . import __version__, actions, sysinfo
 from .config import Config, ConfigError, default_data_dir, load_config, write_config
 from .errors import load_rules
 from .importers import expand_paths, load_any
@@ -110,16 +110,36 @@ def cmd_doctor(args) -> int:
     if not ok:
         _out("先解决上面的问题，再运行 lean-trainer doctor。")
         return 1
-    _out("… 正在测试 import Mathlib（首次可能需要一两分钟）")
+    m = sysinfo.memory()
+    if m:
+        avail = f"，当前可用 {sysinfo.fmt_gb(m.available)}" if m.available else ""
+        mark = "⚠" if m.total < 12 * sysinfo.GB else "✓"
+        _out(f"{mark} 内存：共 {sysinfo.fmt_gb(m.total)}{avail}")
+        if m.total < 12 * sysinfo.GB:
+            _out("  每加载一次 Mathlib 要占几个 GB。内存较小时，请避免在 VS Code 加载同一个文件的同时判题。")
+    procs = sysinfo.lean_processes()
+    if procs and procs.count:
+        extra = f"，合计约 {sysinfo.fmt_gb(procs.memory)}" if procs.memory else ""
+        _out(f"⚠ 本机已有 {procs.count} 个 lean 进程在运行{extra}（VS Code 打开的 Lean 文件、或之前残留的进程）")
+    _out(f"… 正在测试 import Mathlib（最多等 {cfg.timeout_sec} 秒）")
     res = run_source(cfg, "import Mathlib\n\nexample : (2 : ℝ) + 2 = 4 := by norm_num\n", stem="Doctor")
-    if res.errors or res.timed_out:
+    if res.timed_out:
+        ok = False
+        _out(f"✗ 超过 {cfg.timeout_sec} 秒仍未完成。{sysinfo.resource_note()}")
+        _out("  先关掉 VS Code 和任务管理器里残留的 lean.exe 再试；若仍然超时，可能是杀毒软件在逐个扫描 Mathlib 文件。")
+    elif res.errors:
         ok = False
         _out("✗ Mathlib 测试失败：")
-        for m in res.errors[:5]:
-            _out("  " + m.short())
+        for m_ in res.errors[:5]:
+            _out("  " + m_.short())
         _out("  建议：在 Lean 项目目录运行 `lake exe cache get` 然后 `lake build`。")
     else:
-        _out("✓ Mathlib 可用")
+        t = res.elapsed
+        if t <= 60:
+            _out(f"✓ Mathlib 可用（加载耗时 {t:.0f} 秒）")
+        else:
+            _out(f"⚠ Mathlib 可用，但加载耗时 {t:.0f} 秒，偏慢。每次判题都要花这么久。")
+            _out("  常见原因：内存不足（与 VS Code 同时加载）、杀毒软件实时扫描 .lake 目录、机械硬盘。")
     return 0 if ok else 1
 
 
@@ -258,7 +278,7 @@ def cmd_check(args) -> int:
     _out(f"… 正在用本机 Lean 检查 {p.key}")
     r = actions.check(cfg, bank, prog, p, Path(args.file) if args.file else None)
     if r.passed:
-        _out(f"✅ {r.reason}  题目 {p.id} 完成（第 {r.attempts} 次检查）。")
+        _out(f"✅ {r.reason}  题目 {p.id} 完成（第 {r.attempts} 次检查，用时 {r.elapsed:.0f} 秒）。")
         if r.axioms:
             _out(f"   使用的公理：{', '.join(r.axioms)}")
         if r.can_variant:
@@ -266,7 +286,7 @@ def cmd_check(args) -> int:
         else:
             _out("   下一题：lean-trainer next")
         return 0
-    _out(f"❌ {r.reason}")
+    _out(f"❌ {r.reason}  （用时 {r.elapsed:.0f} 秒）")
     for m in r.messages[:6]:
         _out("")
         _out("  " + f"第 {m.line} 行第 {m.col + 1} 列 [{m.severity}] {m.text}".replace("\n", "\n  "))

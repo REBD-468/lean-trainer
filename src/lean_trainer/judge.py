@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from .config import Config
 from .errors import ErrorRule, explain
 from .model import Problem
+from .sysinfo import resource_note
 from .runner import LeanMessage, LeanResult, run_source
 
 STANDARD_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
@@ -62,7 +63,8 @@ def judge_source(cfg: Config, problem: Problem, source: str, rules: list[ErrorRu
     res = run_source(cfg, _with_axiom_probe(source, problem.theorem_name), stem="Check")
     explained = [(m, explain(m.text, rules)) for m in res.messages if m.severity in ("error", "warning")]
     if res.timed_out:
-        return Verdict(False, timeout_reason(cfg.timeout_sec), res, explained)
+        note = resource_note()
+        return Verdict(False, timeout_reason(cfg.timeout_sec) + (f"（{note}）" if note else ""), res, explained)
     if res.errors:
         return Verdict(False, f"有 {len(res.errors)} 个错误。", res, explained)
     if res.uses_sorry:
