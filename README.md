@@ -9,7 +9,15 @@
 
 自带 20 道题，按“基础陈述 → 不等式与归纳 → 数列极限 → 导数压轴”四层递进，其中 4 道是可生成变式的模板题。
 
-## 准备
+## 下载即用（Windows）
+
+到 [Releases](https://github.com/REBD-468/lean-trainer/releases) 下载 `lean-trainer.exe`，双击运行：第一次会问你的 Lean 项目在哪，然后自动导入内置题库、打开练习网页。不需要安装 Python。
+
+**从零开始的图文指南：[docs/INSTALL-Windows.md](docs/INSTALL-Windows.md)**（安装 Git、elan、VS Code、创建 Mathlib 项目、开始练习、常见问题）。
+
+![练习页面](docs/images/web-check-failed.png)
+
+## 准备（从源码安装）
 
 1. **Python 3.11+**
 2. **Lean 4 + Mathlib 项目**（Windows 上在 PowerShell 中操作）：
@@ -55,7 +63,7 @@ pip install -e .
 ```
 lean-trainer init --lean-project C:/lean/practice     # 生成配置（可加 --lake 指定 lake.exe）
 lean-trainer doctor                                   # 检查 lake / Lean / Mathlib
-lean-trainer import problems/core                     # 导入自带题库（会逐题用 Lean 校验）
+lean-trainer import --builtin                         # 导入自带题库（会逐题用 Lean 校验）
 lean-trainer next                                     # 生成下一题的练习文件并用 VS Code 打开
 lean-trainer check                                    # 写完证明后判题
 lean-trainer hint                                     # 卡住了：逐级显示提示 L1 → L2 → L3
@@ -123,6 +131,18 @@ lean-trainer export --format game -o my_game                # 导出成 lean4gam
 ### ⚠ 安全提醒
 
 Lean 文件在**编译时就能执行代码**（例如 `#eval` 读写文件、启动程序）。导入别人的题目脚本等于在你电脑上运行别人的代码。导入器会拦截 `#eval`、`run_cmd`、`IO.`、`axiom` 等明显写法（需要 `--allow-unsafe` 才放行），但这**不是沙箱**。来源不明的脚本请先打开看一遍。
+
+## 发布 exe（维护者）
+
+exe 由 GitHub Actions 在 Windows 上打包（`.github/workflows/release.yml`）：
+
+```
+git tag v0.5.0
+git push origin v0.5.0
+```
+
+推送版本标签后会自动跑测试、打包、冒烟测试，并创建 Release 附上 `lean-trainer.exe`。也可以在 Actions 页面手动运行 release 工作流，从该次运行的 Artifacts 下载。
+本地打包：`pip install pyinstaller`，然后 `python packaging/build.py`（只能打出当前系统的可执行文件）。
 
 ## 开发
 

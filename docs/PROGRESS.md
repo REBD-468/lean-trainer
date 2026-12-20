@@ -4,9 +4,9 @@
 
 ## 当前状态
 
-- 版本：0.4.0（M1 已真机验证；M2–M4 已实现，M2/M3 部分与 M4 的 lean4game 构建待真机验证）
+- 版本：0.5.0（M1–M5 全部实现；exe 需在 GitHub Actions 上首次构建验证）
 - 最后更新：2026-12-18 · 设备：cloud（Claude 工作区，未安装 Lean）
-- 测试：`pytest` 38 项全部通过（使用 fake_lake 模拟）；网页用 headless Chrome 截图检查过（浅色/深色/窄屏）
+- 测试：`pytest` 42 项全部通过（fake_lake 模拟）；打包后的二进制在 Linux 上冒烟测试通过（内置题库、变式、YAML、网页、首次使用向导）
 
 ## 已完成
 
@@ -28,7 +28,8 @@
 
 ## 待验证（需要装有 Lean + Mathlib 的机器）
 
-- [ ] M4：把 `export --format game` 的结果放进 GameSkeleton，启用 mathlib 后 `lake build` 通过、MakeGame 无错误；本地跑起来试玩一关
+- [ ] M5：推送后在 Actions 手动运行 release 工作流，确认 Windows exe 打包与冒烟测试通过；下载 exe 在 DELL 机双击走一遍向导
+- [ ] （可选，用到时再验证）M4：把 `export --format game` 的结果放进 GameSkeleton，启用 mathlib 后 `lake build` 通过、MakeGame 无错误；本地跑起来试玩一关
       （注意：GameSkeleton 的 lean-toolchain 与本机练习项目可能不同版本，需要单独下载对应的 Mathlib 缓存）
 
 - [ ] 判题超时（2026-12-20，DELL 机，网页判 1.1 超过 300 秒）：缓存与版本均正常，怀疑 VS Code 与判题同时加载 Mathlib 导致内存不足。
@@ -57,10 +58,14 @@
 - [x] M3.1 网页显示练习文件内容（带行号），判题后高亮出错行，点报错位置跳转；从 VS Code 切回页面自动刷新
 - [x] 诊断：doctor 显示内存总量/可用量、正在运行的 lean 进程数与占用、import Mathlib 实际耗时；判题结果显示用时；超时提示附带当前资源状况
 - [ ] 判题进度流式输出（长时间编译时显示进度）
+- [x] M5 打包：PyInstaller 单文件（packaging/build.py），内置 problems/ 与 examples/；`import --builtin`；
+      双击 exe 进入 quickstart 向导（配置 Lean 项目 → 导入内置题库 → 打开网页，出错时保留窗口）；
+      release.yml 在 windows-latest 测试、打包、冒烟测试，打 v* 标签自动发布 Release；docs/INSTALL-Windows.md 图文指南
 - [x] M4 格式 2（JSON/YAML 导入，YAML 依赖可选的 pyyaml）；`export --format json|yaml`（回导逐字段一致，有测试）；
       `export --format game` 生成 lean4game 的 Game.lean / Game/（世界按大编号分组并用 Dependency 串联，Hint 分级，Defs、TacticDoc、导出说明）
 - [x] M4（见“已完成”）
-- [ ] M5 打包：`pipx install` / 单文件可执行；Windows 安装说明配截图
+- [x] M5（见“已完成”）
+- [ ] 后续想法：exe 数字签名（避免 SmartScreen 提示）；网页里内置首次配置页面；更多题集
 
 ## 设备备注
 

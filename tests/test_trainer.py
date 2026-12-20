@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 
@@ -261,7 +262,6 @@ def test_import_aborts_on_env_error(tmp_path, monkeypatch, capsys):
 @pytest.mark.skipif(sys.platform == "win32", reason="用 /proc 检查进程状态；Windows 上由 taskkill /T 负责")
 def test_timeout_kills_child_process(tmp_path, monkeypatch):
     """超时时要连同 lake 启动的子进程一起结束，否则 Windows 上 lean.exe 会留在后台。"""
-    import os
     import time
 
     from lean_trainer.judge import judge_source
@@ -311,3 +311,54 @@ def test_doctor_reports_timing(tmp_path, capsys):
     assert main(_conf(tmp_path, proj) + ["doctor"]) == 0
     out = capsys.readouterr().out
     assert "加载耗时" in out and "内存" in out
+
+
+# ---------------------------------------------------------------- M5：内置题库与首次使用向导
+
+
+def test_builtin_dirs():
+    from lean_trainer import bundled
+
+    sets = bundled.builtin_problem_sets()
+    assert [p.name for p in sets] == ["core"]
+    assert bundled.builtin_dir("examples") is not None
+    assert not bundled.is_frozen()
+
+
+def test_import_builtin(tmp_path):
+    proj = _make_project(tmp_path / "p")
+    c = _conf(tmp_path, proj)
+    assert main(c + ["import"]) == 1  # 既没有路径也没有 --builtin
+    assert main(c + ["import", "--builtin", "--no-compile"]) == 0
+    import json
+
+    bank = json.loads((tmp_path / "data" / "bank.json").read_text(encoding="utf-8"))
+    assert len(bank["problems"]) == 20
+
+
+def test_quickstart_wizard(tmp_path, monkeypatch, capsys):
+    import lean_trainer.web as web
+
+    root = tmp_path / "lean"
+    proj = _make_project(root / "practice")
+    conf = tmp_path / "qs.toml"
+    answers = iter([str(root), str(proj)])  # 先给错的上级目录，再给正确的
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+    served = {}
+    monkeypatch.setattr(web, "serve", lambda config, port, open_browser, out: served.update(config=config, port=port) or 0)
+    # 向导写出的配置里 lake 为空（自动查找）；测试里让“自动查找”返回假 lake
+    monkeypatch.setattr("lean_trainer.config._find_lake", lambda v: FAKE_LAKE)
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "home"))  # 不要写到真实的用户目录
+    monkeypatch.setenv("APPDATA", str(tmp_path / "home"))
+    assert main(["--config", str(conf), "quickstart", "--no-browser"]) == 0
+    out = capsys.readouterr().out
+    assert "不是 Lake 项目" in out and str(proj) in out  # 第一次输错时给出候选
+    assert conf.is_file() and str(proj).replace("\\", "/") in conf.read_text(encoding="utf-8")
+    assert "导入完成" in out and served["port"] == 8765
+
+
+def test_quickstart_gives_up_on_empty_answer(tmp_path, monkeypatch):
+    monkeypatch.setattr("builtins.input", lambda prompt="": "")
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("APPDATA", str(tmp_path / "home"))
+    assert main(["--config", str(tmp_path / "none.toml"), "quickstart", "--no-browser"]) == 1

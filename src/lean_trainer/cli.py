@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import __version__, actions, sysinfo
+from . import __version__, actions, bundled, sysinfo
 from .config import Config, ConfigError, default_data_dir, load_config, write_config
 from .errors import load_rules
 from .importers import expand_paths, load_any
@@ -24,9 +24,10 @@ STARS = {1: "★", 2: "★★", 3: "★★★"}
 
 def _out(s: str = "") -> None:
     try:
-        print(s)
+        print(s, flush=True)
     except UnicodeEncodeError:  # 老式 Windows 控制台
-        print(s.encode(sys.stdout.encoding or "utf-8", "replace").decode(sys.stdout.encoding or "utf-8", "replace"))
+        enc = sys.stdout.encoding or "utf-8"
+        print(s.encode(enc, "replace").decode(enc, "replace"), flush=True)
 
 
 def _ctx(args) -> tuple[Config, Bank, Progress]:
@@ -146,7 +147,17 @@ def cmd_doctor(args) -> int:
 def cmd_import(args) -> int:
     cfg, bank, _ = _ctx(args)
     rules = load_rules(cfg.data_dir / "errors.toml")
-    files = expand_paths([Path(p) for p in args.paths])
+    paths = [Path(p) for p in args.paths]
+    if args.builtin:
+        sets = bundled.builtin_problem_sets()
+        if not sets:
+            _out("✗ 这个安装方式没有附带内置题库。请从源码目录运行，或下载 exe 版本。")
+            return 1
+        paths += sets
+    if not paths:
+        _out("请指定要导入的文件或目录，或者用 --builtin 导入内置题库。")
+        return 1
+    files = expand_paths(paths)
     if not files:
         _out("没有找到可导入的文件（支持 .lean / .json / .yaml / .md）。")
         return 1
@@ -427,6 +438,66 @@ def cmd_export(args) -> int:
     return 0
 
 
+def _ask(prompt: str) -> str | None:
+    try:
+        return input(prompt).strip().strip('"').strip("'")
+    except EOFError:
+        return None
+
+
+def cmd_quickstart(args) -> int:
+    """首次使用向导：配置 Lean 项目 → 导入内置题库 → 打开网页。双击 exe 时运行的就是它。"""
+    _out(f"lean-trainer {__version__} · 离线 Lean 4 练习器")
+    _out("")
+    if args.config and not Path(args.config).exists():
+        cfg = Config()  # 指定的配置文件还不存在：向导会创建它
+    else:
+        cfg = load_config(args.config)
+    info = inspect(cfg.lean_project) if cfg.lean_project else None
+    if info is None or info.lakefile is None:
+        _out("第一次使用，需要告诉我你的 Lean 项目在哪里。")
+        _out("它是用 `lake new 名字 math` 创建的文件夹，里面有 lakefile.toml 和 .lake 文件夹。")
+        _out("可以把文件夹从资源管理器拖进这个窗口，再按回车。")
+        target = None
+        for _ in range(3):
+            ans = _ask("\nLean 项目路径：")
+            if not ans:
+                break
+            proj = Path(ans).expanduser()
+            info = inspect(proj)
+            if info.lakefile is not None:
+                target = proj
+                break
+            for m in describe_problems(info):
+                _out(f"✗ {m}")
+            _suggest_candidates(proj)
+        if target is None:
+            _out("\n没有完成配置。准备好 Lean 项目后再运行一次即可。")
+            return 1
+        for m in describe_problems(info):
+            _out(f"⚠ {m}")
+        conf_path = Path(args.config) if args.config else default_data_dir() / "config.toml"
+        write_config(conf_path, str(target).replace("\\", "/"))
+        _out(f"✓ 已保存配置：{conf_path}")
+        cfg = load_config(args.config)
+    if not cfg.lake:
+        _out("✗ 找不到 lake。请先安装 elan（Lean 的安装器），然后重新运行。安装说明：docs/INSTALL-Windows.md")
+        return 1
+    bank = Bank(cfg.bank_file)
+    if not bank.problems:
+        _out("\n正在导入内置题库（先跳过 Lean 校验，几秒就好）…")
+        ns = argparse.Namespace(
+            config=args.config, paths=[], builtin=True, set=None, replace=False,
+            no_compile=True, keep_failed=False, allow_unsafe=False,
+        )
+        cmd_import(ns)
+        _out("提示：之后可以运行 `lean-trainer import --builtin --replace` 用本机 Lean 校验全部参考证明（需要几分钟）。")
+    _out("")
+    from .web import serve
+
+    return serve(args.config, port=args.port, open_browser=not args.no_browser, out=_out)
+
+
 def cmd_serve(args) -> int:
     from .web import serve
 
@@ -462,7 +533,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_doctor)
 
     s = sub.add_parser("import", help="导入题目（.lean 格式1 / .json .yaml 格式2 / .md 格式3，可传目录）")
-    s.add_argument("paths", nargs="+")
+    s.add_argument("paths", nargs="*")
+    s.add_argument("--builtin", action="store_true", help="导入程序自带的题库（problems/ 下的全部题集）")
     s.add_argument("--set", help="指定题集名（默认取 @set 或文件名）")
     s.add_argument("--replace", action="store_true", help="覆盖同名题目")
     s.add_argument("--no-compile", action="store_true", help="跳过 Lean 校验（快速导入）")
@@ -516,6 +588,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--force", action="store_true", help="输出目录非空时仍然写入（game）")
     s.set_defaults(func=cmd_export)
 
+    s = sub.add_parser("quickstart", help="首次使用向导：配置 Lean 项目、导入内置题库并打开网页（双击 exe 时运行）")
+    s.add_argument("--port", type=int, default=8765)
+    s.add_argument("--no-browser", action="store_true")
+    s.set_defaults(func=cmd_quickstart)
+
     s = sub.add_parser("serve", help="启动本地网页界面（只在本机可访问）")
     s.add_argument("--port", type=int, default=8765)
     s.add_argument("--no-browser", action="store_true", help="不自动打开浏览器")
@@ -533,11 +610,17 @@ def main(argv: list[str] | None = None) -> int:
             sys.stdout.reconfigure(encoding="utf-8")
         except Exception:  # noqa: BLE001
             pass
+    double_clicked = argv is None and len(sys.argv) == 1 and bundled.is_frozen()
+    if double_clicked:
+        argv = ["quickstart"]  # 双击 exe：直接进入向导
     args = build_parser().parse_args(argv)
     try:
-        return int(args.func(args) or 0)
+        code = int(args.func(args) or 0)
     except ConfigError as e:
         _out(f"✗ {e}")
-        return 1
+        code = 1
     except KeyboardInterrupt:
-        return 130
+        code = 130
+    if double_clicked and code not in (0, 130):
+        _ask("\n按回车键关闭窗口…")  # 双击运行时窗口会立刻关闭，留住它让用户看到出错信息
+    return code

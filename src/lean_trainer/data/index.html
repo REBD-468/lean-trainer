@@ -102,6 +102,7 @@
   .src { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; font: 13.5px/1.6 var(--mono); padding: 10px 0; margin: 0; }
   .src .ln { display: flex; white-space: pre; padding: 0 16px 0 0; }
   .src .ln > b { flex: none; width: 44px; text-align: right; padding-right: 14px; color: var(--muted); font-weight: 400; user-select: none; }
+  .src .cm { color: var(--muted); }
   .src .ln.err { background: var(--bad-soft); }
   .src .ln.err > b { color: var(--bad); font-weight: 600; }
   .src .ln.warn { background: var(--warn-soft); }
@@ -263,7 +264,7 @@ function renderList() {
 
 async function select(key) {
   selected = key; renderList();
-  try { view = await api(`/api/problem?key=${encodeURIComponent(key)}`); renderMain(); }
+  try { view = await api(`/api/problem?key=${encodeURIComponent(key)}`); renderMain(); $("#main").scrollTop = 0; }
   catch (e) { toast(e.message); }
 }
 
@@ -317,7 +318,15 @@ function srcHtml(src, chk) {
     else if (!sev[m.line]) sev[m.line] = "warn";
   }
   const lines = src.replace(/\n$/, "").split("\n");
-  const body = lines.map((l, i) => `<div class="ln ${sev[i + 1] || ""}" id="L${i + 1}"><b>${i + 1}</b>${leanHtml(l) || " "}</div>`).join("");
+  let inComment = false;  // 注释里的内容不做关键字高亮
+  const body = lines.map((l, i) => {
+    const startsComment = !inComment && /^\s*\/-/.test(l);
+    const comment = inComment || startsComment;
+    if (comment && l.includes("-/")) inComment = false;
+    else if (startsComment) inComment = true;
+    const html = comment ? `<span class="cm">${esc(l)}</span>` : leanHtml(l);
+    return `<div class="ln ${sev[i + 1] || ""}" id="L${i + 1}"><b>${i + 1}</b><span>${html || " "}</span></div>`;
+  }).join("");
   const stale = chk && chk.source !== undefined && chk.source !== src;
   return `<section class="card"><div class="card-head"><h2>练习文件</h2>
     <span class="muted">${stale ? "文件在判题后改过，高亮可能对不上，请重新判题" : "在 VS Code 里保存后，回到本页会自动刷新"}</span></div>

@@ -38,11 +38,16 @@ src/lean_trainer/
   errors.py         报错 → 中文解释；规则在 data/errors.toml
   templates.py      模板与变式题：@param/@where、/-{表达式}-/默认值 与 {{表达式}} 渲染（AST 白名单求值）
   project.py        检查 lean_project 是否为依赖 Mathlib 的 Lake 项目
+  sysinfo.py        内存、lean 进程等诊断信息（doctor 与超时提示用）
+  bundled.py        定位随程序附带的 problems/、examples/（exe 中在 sys._MEIPASS）
+packaging/          PyInstaller 打包（build.py、entry.py）与 CI 冒烟测试配置（smoke_config.py）
+.github/workflows/  test.yml（Windows+Ubuntu 测试）、release.yml（Windows 打包 exe，打 v* 标签自动发布）
   store.py          bank.json / progress.json
 problems/core/      自带 20 题（格式1）
 examples/           格式3 示例讲义
 tests/              pytest；fake_lake.py 模拟 Lean 输出，CI 不需要装 Lean
 docs/FORMAT.md      题目格式说明
+docs/INSTALL-Windows.md  面向用户的 Windows 图文安装指南（截图在 docs/images/）
 docs/PROGRESS.md    开发进度（多设备交接用）
 ```
 
