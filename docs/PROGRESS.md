@@ -28,7 +28,8 @@
 
 ## 待验证（需要装有 Lean + Mathlib 的机器）
 
-- [ ] M5：推送后在 Actions 手动运行 release 工作流，确认 Windows exe 打包与冒烟测试通过；下载 exe 在 DELL 机双击走一遍向导
+- [ ] M5：release #1（v0.5.0）在“打包”一步失败：PyInstaller 已打包成功，但 build.py 最后打印中文时，Windows 运行器的 cp1252 输出编码报 UnicodeEncodeError。
+      已修：build.py、smoke_config.py 强制 UTF-8 输出（本地用 PYTHONIOENCODING=cp1252 复现并验证）。待重新打 v0.5.0 标签确认，之后下载 exe 在 DELL 机双击走一遍向导
 - [ ] （可选，用到时再验证）M4：把 `export --format game` 的结果放进 GameSkeleton，启用 mathlib 后 `lake build` 通过、MakeGame 无错误；本地跑起来试玩一关
       （注意：GameSkeleton 的 lean-toolchain 与本机练习项目可能不同版本，需要单独下载对应的 Mathlib 缓存）
 

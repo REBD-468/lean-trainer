@@ -6,6 +6,11 @@
 import sys
 from pathlib import Path
 
+# CI 的 Windows 机器默认用 cp1252 输出，打印中文会崩溃；统一改成 UTF-8
+for _s in (sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure"):
+        _s.reconfigure(encoding="utf-8", errors="replace")
+
 root = Path(__file__).resolve().parents[1]
 conf, work = Path(sys.argv[1]), Path(sys.argv[2])
 (work / "proj").mkdir(parents=True, exist_ok=True)
