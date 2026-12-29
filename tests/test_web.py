@@ -109,6 +109,14 @@ def test_full_flow(server):
     code, st = _j(_req(app, "/api/state"))
     assert st["totals"]["passed"] == 1
 
+    # 陈述被改动：返回第一处不一致的位置和解释
+    f.write_text(f.read_text(encoding="utf-8").replace("(x y z : ℝ)", "(x y z : R)"), encoding="utf-8")
+    code, r = _j(_req(app, "/api/check", {"key": "core/2.1"}))
+    m = r["messages"][0]
+    assert r["passed"] is False and m["rule_id"] == "statement-changed"
+    assert "\\R" in m["explain"] and "R" in r["problem"]["source"].splitlines()[m["line"] - 1]
+    f.write_text(f.read_text(encoding="utf-8").replace("(x y z : R)", "(x y z : ℝ)"), encoding="utf-8")
+
     code, r = _j(_req(app, "/api/solution", {"key": "core/2.1"}))
     assert "nlinarith" in r["solution"] and r["problem"]["viewed_solution"]
 

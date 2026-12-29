@@ -4,9 +4,9 @@
 
 ## 当前状态
 
-- 版本：0.5.2（M1–M5 全部完成；v0.5.0、v0.5.1 的 exe 已发布）
+- 版本：0.6.0（M1–M5 完成；新增真实 Lean 集成测试工作流、陈述差异定位、新手须知）
 - 最后更新：2026-12-18 · 设备：cloud（Claude 工作区，未安装 Lean）
-- 测试：`pytest` 42 项全部通过（fake_lake 模拟）；打包后的二进制在 Linux 上冒烟测试通过（内置题库、变式、YAML、网页、首次使用向导）
+- 测试：`pytest` 49 项全部通过（fake_lake 模拟）；真实 Lean 由 lean-integration 工作流覆盖；打包后的二进制在 Linux 上冒烟测试通过（内置题库、变式、YAML、网页、首次使用向导）
 
 ## 已完成
 
@@ -27,6 +27,8 @@
 - [x] Windows 一键脚本 setup.cmd / scripts/setup.ps1：建 GitHub 公开仓库 → 安装 → 配置 → 两项 Lean 诊断（日志在 logs/）
 
 ## 待验证（需要装有 Lean + Mathlib 的机器）
+
+- [ ] 首次手动运行 lean-integration 工作流，确认在 GitHub 的 Linux 机器上能装好 Lean + Mathlib 并全部通过；之后真实 Lean 相关的验证都看这个工作流
 
 - [x] M5：v0.5.0 的 lean-trainer.exe 已由 release 工作流发布（首次失败原因：build.py 打印中文时 Windows 运行器 cp1252 编码报错，已修）。待：在 DELL 机下载 exe 双击走一遍
 - [ ] （可选，用到时再验证）M4：把 `export --format game` 的结果放进 GameSkeleton，启用 mathlib 后 `lake build` 通过、MakeGame 无错误；本地跑起来试玩一关
@@ -58,6 +60,9 @@
 - [x] M3.1 网页显示练习文件内容（带行号），判题后高亮出错行，点报错位置跳转；从 VS Code 切回页面自动刷新
 - [x] 诊断：doctor 显示内存总量/可用量、正在运行的 lean 进程数与占用、import Mathlib 实际耗时；判题结果显示用时；超时提示附带当前资源状况
 - [ ] 判题进度流式输出（长时间编译时显示进度）
+- [x] 真实 Lean 集成测试：packaging/real_lean_check.py + lean-integration.yml（doctor、导入并校验全部参考证明、判题 sorry/写错/改题/正确、每道模板题生成变式、未解释报错清单）（0.6.0）
+- [x] 陈述被改动时指出第一处不同的行与字符，形近字符给出输入方法（stmtdiff.py），网页高亮该行（0.6.0）
+- [x] 网页“新手须知”：做题流程、VS Code 信任文件夹、完成标准、符号输入表、常见错误；首次打开自动显示（0.6.0）
 - [x] 练习文件开头的说明改用模块文档注释 `/-!`，避免 math 模板项目的 linter.style.header 警告（0.5.2）
 - [x] 网页“上一题”按钮：按左侧列表顺序（含变式）切换查看，不改动进度；第一题时禁用（0.5.1）
 - [x] M5 打包：PyInstaller 单文件（packaging/build.py），内置 problems/ 与 examples/；`import --builtin`；
@@ -77,6 +82,8 @@
 | Windows 台式机 | Windows | 待确认（D:\\lean 下的 Mathlib 项目） | Lean 4.36.0，elan 在 ~/.elan/bin |
 
 ## 决策记录
+
+- 2026-12-29：维护者不是学习者；真实 Lean 验证改由 lean-integration 工作流自动完成，不再请维护者手动做题。
 
 - 2026-12-20：lean4game 导出参照 hhu-adam/GameSkeleton（2026-12 克隆）与 lean4game 文档；只导出有校验通过参考证明的题（lean4game 需要示范证明）；Hint 中 `{` 转义为 `\{`。
 - 2026-12-20：判题超时排查：DELL 机 doctor 显示 16 GB 内存、Mathlib 加载 11 秒，单独运行正常；超时归因于与 VS Code 同时加载 + 旧版本残留 lean 进程。

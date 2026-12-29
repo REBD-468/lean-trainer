@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from .config import Config
 from .errors import ErrorRule, explain
 from .model import Problem
+from .stmtdiff import StatementDiff, statement_diff
 from .sysinfo import resource_note
 from .runner import LeanMessage, LeanResult, run_source
 
@@ -38,6 +39,7 @@ class Verdict:
     result: LeanResult | None = None
     explained: list[tuple[LeanMessage, ErrorRule | None]] = field(default_factory=list)
     axioms: list[str] | None = None
+    statement_diff: StatementDiff | None = None  # 陈述被改动时：第一处不一致的位置与解释
 
     @property
     def error_kinds(self) -> list[str]:
@@ -59,7 +61,11 @@ def _with_axiom_probe(source: str, theorem_name: str) -> str:
 
 def judge_source(cfg: Config, problem: Problem, source: str, rules: list[ErrorRule]) -> Verdict:
     if not statement_intact(problem, source):
-        return Verdict(False, "题目陈述被修改了（或缺失）。只能改动 sorry 所在的证明部分。可以用 `lean-trainer reset` 重新生成练习文件。")
+        return Verdict(
+            False,
+            "题目陈述被修改了（或缺失）。只能改动 sorry 所在的证明部分。",
+            statement_diff=statement_diff(problem.statement, source),
+        )
     res = run_source(cfg, _with_axiom_probe(source, problem.theorem_name), stem="Check")
     explained = [(m, explain(m.text, rules)) for m in res.messages if m.severity in ("error", "warning")]
     if res.timed_out:

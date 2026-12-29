@@ -300,7 +300,8 @@ def cmd_check(args) -> int:
     _out(f"❌ {r.reason}  （用时 {r.elapsed:.0f} 秒）")
     for m in r.messages[:6]:
         _out("")
-        _out("  " + f"第 {m.line} 行第 {m.col + 1} 列 [{m.severity}] {m.text}".replace("\n", "\n  "))
+        loc = f"第 {m.line} 行第 {m.col + 1} 列 " if m.line else ""
+        _out("  " + f"{loc}[{m.severity}] {m.text}".replace("\n", "\n  "))
         if m.explain:
             _out(f"  💡 {m.explain}")
             if m.suggest:

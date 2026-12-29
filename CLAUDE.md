@@ -39,9 +39,12 @@ src/lean_trainer/
   templates.py      模板与变式题：@param/@where、/-{表达式}-/默认值 与 {{表达式}} 渲染（AST 白名单求值）
   project.py        检查 lean_project 是否为依赖 Mathlib 的 Lake 项目
   sysinfo.py        内存、lean 进程等诊断信息（doctor 与超时提示用）
+  stmtdiff.py       陈述被改动时定位第一处不同的行和字符，识别 R/ℝ、->/→、全角标点等形近字符并给出输入方法
   bundled.py        定位随程序附带的 problems/、examples/（exe 中在 sys._MEIPASS）
 packaging/          PyInstaller 打包（build.py、entry.py）与 CI 冒烟测试配置（smoke_config.py）
-.github/workflows/  test.yml（Windows+Ubuntu 测试）、release.yml（Windows 打包 exe，打 v* 标签自动发布）
+.github/workflows/  test.yml（Windows+Ubuntu 单元测试，每次推送）、release.yml（Windows 打包 exe，打 v* 标签自动发布）、
+                    lean-integration.yml（真实 Lean + Mathlib 集成测试：手动 / v* 标签 / 每周一）
+packaging/real_lean_check.py  集成测试脚本：校验全部参考证明、判题对/错/改题、每道模板题生成变式
   store.py          bank.json / progress.json
 problems/core/      自带 20 题（格式1）
 examples/           格式3 示例讲义
@@ -52,6 +55,9 @@ docs/PROGRESS.md    开发进度（多设备交接用）
 ```
 
 ## 开发约定
+
+- **本项目的用户是学习者，维护者不是。** 需要验证真实 Lean 行为时，优先让 lean-integration 工作流去跑，不要让维护者手动做练习题。
+- 学习者实际踩过的坑（受限模式、R 代替 ℝ、中文标点、忘记保存）要在产品里给出解释：stmtdiff.py、网页“新手须知”、errors.toml。
 
 - 改导入器或判题逻辑时，同步更新 `docs/FORMAT.md` 和测试。
 - `problems/core` 里的参考证明**没有在真实 Lean 上验证过**的，要在 PROGRESS.md 的“待验证”里记录；在装有 Lean 的机器上跑 `lean-trainer import problems/core --replace` 验证后更新状态。

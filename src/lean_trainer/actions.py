@@ -139,6 +139,15 @@ def check(cfg: Config, bank: Bank, prog: Progress, p: Problem, file: Path | None
         prog.note_errors(p.key, v.error_kinds)
     prog.save()
     msgs = []
+    if v.statement_diff:  # 陈述被改动：当成一条报错显示，网页会高亮这一行
+        d = v.statement_diff
+        msgs.append(
+            MessageView(
+                "error", d.line, d.col, f"题目：{d.expected}\n你的：{d.actual}" if d.actual else f"题目：{d.expected}",
+                rule_id="statement-changed", explain=d.hint,
+                suggest="只能修改 := by 后面的证明。改乱了可以运行 lean-trainer reset 重新生成练习文件（会丢掉已写的证明）。",
+            )
+        )
     seen: set[str] = set()
     for m, rule in v.explained[:8]:
         mv = MessageView(m.severity, m.line, m.col, m.text)
