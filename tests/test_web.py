@@ -132,3 +132,60 @@ def test_full_flow(server):
     assert r["problem"]["key"] == "core/1.1"
     code, r = _j(_req(app, "/api/problem?key=nope"))
     assert code == 400
+
+
+def _gone(pid: int) -> bool:
+    import os
+
+    try:
+        os.kill(pid, 0)
+    except (ProcessLookupError, OSError):
+        return True
+    try:  # 已退出但未被回收的僵尸进程也算结束
+        with open(f"/proc/{pid}/stat") as f:
+            return f.read().split()[2] == "Z"
+    except OSError:
+        return True
+
+
+def test_progress_and_cancel(server, tmp_path, monkeypatch):
+    """判题进行中：/api/activity 显示进度，/api/cancel 能停止并结束 Lean 进程树，且不计入尝试次数。"""
+    import time
+
+    app, proj = server
+    assert _j(_req(app, "/api/activity")) == (200, {"active": False})
+    assert _j(_req(app, "/api/cancel", {})) == (200, {"cancelled": False})
+    assert _j(_req(app, "/api/start", {"key": "core/1.1"}))[0] == 200
+
+    pidfile = tmp_path / "child.pid"
+    monkeypatch.setenv("FAKE_LAKE_HANG", str(pidfile))
+    box = {}
+    th = threading.Thread(target=lambda: box.setdefault("r", _j(_req(app, "/api/check", {"key": "core/1.1"}))))
+    t0 = time.monotonic()
+    th.start()
+    act = {}
+    while time.monotonic() - t0 < 20:
+        act = _j(_req(app, "/api/activity"))[1]
+        if act.get("active") and act.get("lines") and pidfile.exists():
+            break
+        time.sleep(0.1)
+    assert act["active"] and act["kind"] == "check" and act["runs"] == 1
+    assert act["run_elapsed"] is not None and act["timeout"] > 0 and "Lean" in act["phase"]
+    # 判题占着写操作的锁，但 activity / cancel 仍能立即响应
+    assert _j(_req(app, "/api/cancel", {})) == (200, {"cancelled": True})
+    th.join(timeout=20)
+    code, r = box["r"]
+    assert code == 409 and r["cancelled"] is True
+    assert time.monotonic() - t0 < 20
+    if sys.platform != "win32":  # Windows 上 os.kill 会直接结束进程，无法用来探测；那里由 taskkill /T 负责
+        child = int(pidfile.read_text())
+        for _ in range(50):
+            if _gone(child):
+                break
+            time.sleep(0.1)
+        else:
+            raise AssertionError("停止后 lake 启动的子进程仍在运行")
+    assert _j(_req(app, "/api/activity")) == (200, {"active": False})
+    monkeypatch.delenv("FAKE_LAKE_HANG")
+    code, r = _j(_req(app, "/api/check", {"key": "core/1.1"}))
+    assert code == 200 and r["attempts"] == 1  # 被停止的那次不算

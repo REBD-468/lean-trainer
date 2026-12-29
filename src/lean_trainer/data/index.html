@@ -121,6 +121,11 @@
   .verdict.ok { background: var(--good-soft); color: var(--good); }
   .verdict.fail { background: var(--bad-soft); color: var(--bad); }
   .verdict.busy { background: var(--code-bg); color: var(--muted); }
+  .verdict.busy > div:nth-child(2) { flex: 1; min-width: 0; }
+  .progress { height: 4px; background: var(--line); border-radius: 2px; margin: 8px 0 4px; overflow: hidden; }
+  .progress > i { display: block; height: 100%; background: var(--accent); transition: width .4s linear; }
+  .progress.late > i { background: var(--warn); }
+  .verdict .stop { flex: none; }
   .verdict b { font-size: 16px; }
   .verdict .sub { color: var(--ink); opacity: .8; font-size: 13px; }
   .msg { border-top: 1px solid var(--line); padding: 12px 0; }
@@ -408,9 +413,48 @@ function jump(line) {
   el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1200);
 }
 
+function progressHtml(a, kind) {
+  // a：/api/activity 的结果；还没拿到时为 null
+  const verb = kind === "variant" ? "正在生成变式并验证参考证明…" : "正在用本机 Lean 编译…";
+  if (!a || !a.active) return `<section class="card"><div class="verdict busy"><span class="spin"></span>
+    <div><b>${verb}</b><div class="sub">首次加载 Mathlib 可能需要一两分钟。</div></div></div></section>`;
+  const run = a.run_elapsed, lim = a.timeout || 0;
+  const pct = run != null && lim ? Math.min(100, run / lim * 100) : 0;
+  const parts = [a.phase];
+  if (a.detail) parts.push(a.detail);
+  if (a.kind === "variant" && a.runs > 1) parts.push(`第 ${a.runs} 组参数`);
+  if (a.lines) parts.push(`已收到 Lean 输出 ${a.lines} 行`);
+  let tip = "首次加载 Mathlib 可能需要一两分钟。";
+  if (run != null && lim && run > lim / 2) tip = "比平时久：VS Code 里的 Lean 也在加载 Mathlib 时，两份同时加载可能内存不足。可以停止后关掉多余的 Lean 文件再试。";
+  return `<section class="card"><div class="verdict busy"><span class="spin"></span>
+    <div><b>${verb}</b>
+      <div class="sub">${esc(parts.join(" · "))}</div>
+      ${run != null ? `<div class="progress${pct > 50 ? " late" : ""}" title="距离超时上限"><i style="width:${pct.toFixed(1)}%"></i></div>
+      <div class="sub">本次 Lean 已运行 ${Math.round(run)} 秒 / 上限 ${lim} 秒 · 共用时 ${Math.round(a.elapsed)} 秒</div>` : ""}
+      <div class="sub">${esc(tip)}</div></div>
+    <button class="btn stop" onclick="doCancel()" ${a.cancelling ? "disabled" : ""}>${a.cancelling ? "正在停止…" : "■ 停止"}</button>
+  </div></section>`;
+}
+
+let poller = null;
+function startProgress(kind) {
+  const panel = () => $("#checkPanel");
+  const draw = a => { const el = panel(); if (el && busy) el.innerHTML = progressHtml(a, kind); };
+  draw(null);
+  const tick = async () => {
+    try { draw(await api("/api/activity")); } catch (e) { /* 服务暂时没响应，下次再试 */ }
+  };
+  poller = setInterval(tick, 700); tick();
+}
+function stopProgress() { clearInterval(poller); poller = null; }
+
+async function doCancel() {
+  try { await api("/api/cancel", {}); toast("正在停止，并结束本次启动的 Lean 进程…"); }
+  catch (e) { toast(e.message); }
+}
+
 function checkHtml(r) {
-  if (r.busy) return `<section class="card"><div class="verdict busy"><span class="spin"></span>
-    <div><b>正在用本机 Lean 编译…</b><div class="sub">首次加载 Mathlib 可能需要一两分钟。</div></div></div></section>`;
+  if (r.busy) return progressHtml(null, "check");
   if (r.passed) return `<section class="card"><div class="verdict ok"><div><b>✓ ${esc(r.reason)}</b>
     <div class="sub">第 ${r.attempts} 次检查通过 · 用时 ${Math.round(r.elapsed || 0)} 秒${r.axioms && r.axioms.length ? " · 公理：" + esc(r.axioms.join(", ")) : ""}</div></div></div>
     <div class="toolbar" style="margin:0">${r.can_variant ? `<button class="btn" onclick="doVariant()">↻ 换一组参数再练</button>` : ""}
@@ -426,7 +470,7 @@ function checkHtml(r) {
 
 function setBusy(b) {
   busy = b;
-  document.querySelectorAll("main .btn, #nextBtn, #prevBtn").forEach(x => { if (b) x.disabled = true; });
+  document.querySelectorAll("main .btn:not(.stop), #nextBtn, #prevBtn").forEach(x => { if (b) x.disabled = true; });
   if (!b && view) {  // 恢复正常的可用状态
     const hb = $("#hintBtn"); if (hb) hb.disabled = view.hints.length >= view.hints_total;
     ["#startBtn", "#variantBtn", "#solBtn", "#nextBtn"].forEach(s => { const e = $(s); if (e) e.disabled = false; });
@@ -450,26 +494,27 @@ async function run(action, btnSel, extra = {}) {
 
 async function doCheck() {
   if (busy) return;
-  lastCheck[view.key] = { busy: true }; $("#checkPanel").innerHTML = checkHtml(lastCheck[view.key]);
-  setBusy(true);
+  lastCheck[view.key] = { busy: true };
+  setBusy(true); startProgress("check");
   try {
     const r = await api("/api/check", { key: view.key });
     r.source = r.problem.source; lastCheck[view.key] = r; view = r.problem;
   } catch (e) { delete lastCheck[view.key]; toast(e.message); }
-  finally { setBusy(false); }
+  finally { stopProgress(); setBusy(false); }
   await loadState(); renderMain();
 }
 
 async function doVariant() {
   if (busy) return;
-  setBusy(true); toast("正在生成变式，并用本机 Lean 验证参考证明…");
+  setBusy(true); startProgress("variant");
   try {
     const r = await api("/api/variant", { key: view.key });
     view = r.problem; selected = view.key;
+    stopProgress(); busy = false;
     await loadState(); renderMain();
     toast(`已生成 ${view.id}（${view.bindings}）`);
-  } catch (e) { toast(e.message); }
-  finally { setBusy(false); }
+  } catch (e) { stopProgress(); busy = false; renderMain(); toast(e.message); }
+  finally { stopProgress(); setBusy(false); }
 }
 
 async function doSolution() {

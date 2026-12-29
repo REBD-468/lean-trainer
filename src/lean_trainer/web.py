@@ -7,6 +7,8 @@
 
 每个请求都重新读取配置、题库和进度，所以网页和命令行可以同时使用。
 写操作（开始/判题/提示/变式/看答案）串行执行。
+判题和生成变式期间，页面轮询 GET /api/activity 显示进度；POST /api/cancel 请求停止
+（这两个接口不排队，不受写操作的串行锁影响）。
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from importlib import resources
 from urllib.parse import parse_qs, urlparse
 
 from . import __version__, actions
+from .activity import Activity, Cancelled, track
 from .config import ConfigError, load_config
 from .model import Problem
 from .store import Bank, Progress
@@ -36,6 +39,32 @@ class App:
         self.token = secrets.token_urlsafe(24)
         self.lock = threading.Lock()
         self.port = 0
+        self._act_lock = threading.Lock()
+        self._activity: Activity | None = None
+
+    # ------------------------------------------------------------ 进度与取消
+
+    def activity(self) -> dict:
+        with self._act_lock:
+            act = self._activity
+        return act.snapshot() if act else {"active": False}
+
+    def cancel(self) -> dict:
+        with self._act_lock:
+            act = self._activity
+        if act is None:
+            return {"cancelled": False}
+        act.cancel.set()
+        return {"cancelled": True}
+
+    def _begin(self, act: Activity) -> Activity:
+        with self._act_lock:
+            self._activity = act
+        return act
+
+    def _end(self) -> None:
+        with self._act_lock:
+            self._activity = None
 
     def ctx(self):
         cfg = load_config(self.config_path)
@@ -150,7 +179,12 @@ class App:
                 return {"opened": True, "problem": self.problem_view(bank, prog, p)}
             if action == "check":
                 p = actions.resolve(bank, prog, key)
-                r = actions.check(cfg, bank, prog, p)
+                act = self._begin(Activity("check", f"判题 {p.id}", cfg.timeout_sec))
+                try:
+                    with track(act):
+                        r = actions.check(cfg, bank, prog, p)
+                finally:
+                    self._end()
                 return {
                     "passed": r.passed,
                     "reason": r.reason,
@@ -174,7 +208,18 @@ class App:
                 return {"solution": text, "verified": p.verified == "solution_ok", "problem": self.problem_view(bank, prog, p)}
             if action == "variant":
                 log: list[str] = []
-                v = actions.make_variant(cfg, bank, prog, key, tries=int(body.get("tries") or 3), log=log.append)
+                act = self._begin(Activity("variant", "生成变式", cfg.timeout_sec))
+
+                def note(line: str) -> None:
+                    log.append(line)
+                    if line.startswith("…"):
+                        act.note(line.lstrip("… ").split("，")[0])  # 例：生成变式 1.2~3（参数 a=4, b=2）
+
+                try:
+                    with track(act):
+                        v = actions.make_variant(cfg, bank, prog, key, tries=int(body.get("tries") or 3), log=note)
+                finally:
+                    self._end()
                 if v is None:
                     raise actions.ActionError("没能生成可用的变式（尝试的参数组合下参考证明都没通过）。\n" + "\n".join(log))
                 actions.start(cfg, prog, v)
@@ -224,6 +269,8 @@ def make_handler(app: App):
         def _guard(self, fn):
             try:
                 self._json(200, fn())
+            except Cancelled:
+                self._json(409, {"error": "已停止，本次没有记录。", "cancelled": True})
             except (actions.ActionError, ConfigError, TemplateError) as e:
                 self._json(400, {"error": str(e)})
             except Exception as e:  # noqa: BLE001
@@ -235,6 +282,8 @@ def make_handler(app: App):
             u = urlparse(self.path)
             if u.path in ("/", "/index.html"):
                 return self._send(200, _page(app.token), "text/html; charset=utf-8")
+            if u.path == "/api/activity":
+                return self._guard(app.activity)
             if u.path == "/api/state":
                 return self._guard(app.state)
             if u.path == "/api/problem":
@@ -259,6 +308,8 @@ def make_handler(app: App):
                     raise ValueError
             except ValueError:
                 return self._json(400, {"error": "请求体不是合法 JSON"})
+            if u.path == "/api/cancel":  # 不进入串行锁，判题进行中也能立即响应
+                return self._guard(app.cancel)
             self._guard(lambda: app.post(u.path[len("/api/") :], body))
 
     return Handler

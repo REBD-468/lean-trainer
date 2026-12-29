@@ -8,10 +8,12 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import activity
 from .config import Config
 
 # 例：Foo.lean:3:8: warning: declaration uses 'sorry'
@@ -96,9 +98,24 @@ def _kill_tree(proc: subprocess.Popen) -> None:
         pass
 
 
+def _pump(stream, sink: list[str], act) -> None:
+    """后台线程：逐行读取输出，避免管道写满卡住 Lean，同时更新进度。"""
+    try:
+        for line in stream:
+            sink.append(line)
+            if act is not None:
+                act.lean_output()
+    except (OSError, ValueError):
+        pass
+
+
 def run_file(cfg: Config, file: Path) -> LeanResult:
+    """编译一个文件。超时或被取消（网页“停止”）时结束整棵进程树；取消时抛出 Cancelled。"""
     lake = cfg.require_lake()
     cwd = cfg.lean_project or file.parent
+    act = activity.current()
+    if act is not None and act.cancel.is_set():
+        raise activity.Cancelled()
     kwargs: dict = {}
     if sys.platform == "win32":
         kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
@@ -118,17 +135,47 @@ def run_file(cfg: Config, file: Path) -> LeanResult:
         )
     except FileNotFoundError:
         return LeanResult(-1, "", f"无法启动 lake：{lake[0]}", [LeanMessage("error", 0, 0, f"无法启动 lake：{lake[0]}")])
-    try:
-        stdout, stderr = proc.communicate(timeout=cfg.timeout_sec)
-    except subprocess.TimeoutExpired:
-        _kill_tree(proc)
-        try:
-            stdout, stderr = proc.communicate(timeout=30)
-        except subprocess.TimeoutExpired:
-            stdout, stderr = "", ""
-        out = stdout or ""
-        return LeanResult(-1, out, stderr or "", parse_output(out), timed_out=True, elapsed=time.monotonic() - t0)
+    if act is not None:
+        act.lean_started()
+    out_parts: list[str] = []
+    err_parts: list[str] = []
+    pumps = [
+        threading.Thread(target=_pump, args=(proc.stdout, out_parts, act), daemon=True),
+        threading.Thread(target=_pump, args=(proc.stderr, err_parts, None), daemon=True),
+    ]
+    for t in pumps:
+        t.start()
+    timed_out = cancelled = False
+    while True:
+        # 等输出管道关闭（进程结束时立即返回），比轮询 proc.wait 反应快
+        pumps[0].join(timeout=0.2)
+        if not pumps[0].is_alive():
+            try:
+                proc.wait(timeout=0.2)
+                break
+            except subprocess.TimeoutExpired:
+                pass
+        if time.monotonic() - t0 > cfg.timeout_sec:
+            timed_out = True
+        elif act is not None and act.cancel.is_set():
+            cancelled = True
+        if timed_out or cancelled:
+            _kill_tree(proc)
+            try:
+                proc.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                pass
+            break
+    for t in pumps:  # 被结束的孙进程可能还占着管道，不无限等待
+        t.join(timeout=5 if (timed_out or cancelled) else 60)
     elapsed = time.monotonic() - t0
+    if act is not None:
+        act.lean_finished()
+    stdout, stderr = "".join(out_parts), "".join(err_parts)
+    if cancelled:
+        raise activity.Cancelled()
+    if timed_out:
+        return LeanResult(-1, stdout, stderr, parse_output(stdout), timed_out=True, elapsed=elapsed)
     combined = stdout + ("\n" + stderr if stderr else "")
     msgs = parse_output(combined)
     if proc.returncode != 0 and not msgs:

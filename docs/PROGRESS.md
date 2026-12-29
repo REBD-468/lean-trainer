@@ -4,9 +4,9 @@
 
 ## 当前状态
 
-- 版本：0.6.0（M1–M5 完成；新增真实 Lean 集成测试工作流、陈述差异定位、新手须知）
-- 最后更新：2026-12-18 · 设备：cloud（Claude 工作区，未安装 Lean）
-- 测试：`pytest` 49 项全部通过（fake_lake 模拟）；真实 Lean 由 lean-integration 工作流覆盖；打包后的二进制在 Linux 上冒烟测试通过（内置题库、变式、YAML、网页、首次使用向导）
+- 版本：0.7.0（题库扩充到 58 题；网页判题显示进度并可停止）
+- 最后更新：2026-12-29 · 设备：cloud（Claude 工作区，未安装 Lean）
+- 测试：`pytest` 50 项全部通过（fake_lake 模拟）；真实 Lean 由 lean-integration 工作流覆盖；打包后的二进制在 Linux 上冒烟测试通过（内置题库、变式、YAML、网页、首次使用向导）
 
 ## 已完成
 
@@ -18,7 +18,10 @@
 - [x] 分级提示、参考证明（查看会记录）、进度与常见错误统计
 - [x] 自带题库 20 题（problems/core 01–04），示例讲义 examples/sample_handout.md
 - [x] 题库扩充到 58 题：05 逻辑与量词（9）、06 自然数求和与归纳（7）、07 集合与函数（9）、08 绝对值与不等式（7）、09 数列极限进阶（6）；新增模板题 5.8、6.4、6.5、7.8、8.2、8.4、9.3（共 11 道）。第 9 层沿用与第 3 层文字相同的 seq_limit，导出游戏时只保留一份
-- [ ] 新增 38 题的参考证明尚未在真实 Lean 上编译：推送后手动运行 lean-integration 验证，失败的题按摘要页逐个修。较不确定的引理名：9.2 `one_div_le_one_div_of_le`/`one_div_one_div`、9.4 `abs_abs_sub_abs_le_abs_sub`、8.1 `abs_sub_comm`；6.7 用 `rfl` 展开 fibo
+- [x] 新增 38 题的参考证明在 lean-integration #2 中全部通过
+- [x] 网页判题进度（0.7.0）：activity.py 记录当前操作；runner 后台线程读取输出、等待时检查超时与取消；
+      GET /api/activity（阶段、本次 Lean 已运行秒数/上限、Lean 输出行数、变式第几组参数），POST /api/cancel
+      （不进串行锁，立即响应），停止时结束整棵进程树，被停止的判题不计入尝试次数；页面显示进度条，超过上限一半变色并提示内存原因
 - [x] CI：GitHub Actions 在 Windows + Ubuntu 上跑 pytest
 - [x] M1 真机验证（Windows，Lean 4.36.0）：doctor 通过；题库 17 个参考证明全部编译通过（2.3 修正后）
 - [x] M2 变式题：templates.py（@param/@where、`/-{表达式}-/默认值` 保持文件可编译、`{{表达式}}`、AST 白名单求值、精确分数）；
@@ -28,31 +31,20 @@
       抽出 actions.py 共用操作层（CLI 与网页同一套逻辑）；安全：仅 127.0.0.1、一次性令牌、Host 校验、仅 JSON POST
 - [x] Windows 一键脚本 setup.cmd / scripts/setup.ps1：建 GitHub 公开仓库 → 安装 → 配置 → 两项 Lean 诊断（日志在 logs/）
 
-## 待验证（需要装有 Lean + Mathlib 的机器）
+## 待验证
 
-- [x] lean-integration #1（2026-12-29，手动触发）在真实 Lean + Mathlib 上全部通过，用时约 4.5 分钟；之后真实 Lean 相关的验证都看这个工作流
-- [x] 工作流升级到 Node 24 版本的 actions：checkout@v5、setup-python@v6、upload-artifact@v6、action-gh-release@v3（消除 Node 20 弃用警告）
+真实 Lean 相关的验证由 lean-integration 工作流自动完成（手动触发）：导入并校验全部参考证明、判题四种情况、
+每道模板题生成变式、`#print axioms` 与报错格式解析、未被报错词典解释的报错清单。以前列在这里的
+“参考证明实测”“axioms 输出格式”“带错误码的报错格式”等条目都已被它覆盖。
 
-- [x] M5：v0.5.0 的 lean-trainer.exe 已由 release 工作流发布（首次失败原因：build.py 打印中文时 Windows 运行器 cp1252 编码报错，已修）。待：在 DELL 机下载 exe 双击走一遍
-- [ ] （可选，用到时再验证）M4：把 `export --format game` 的结果放进 GameSkeleton，启用 mathlib 后 `lake build` 通过、MakeGame 无错误；本地跑起来试玩一关
-      （注意：GameSkeleton 的 lean-toolchain 与本机练习项目可能不同版本，需要单独下载对应的 Mathlib 缓存）
-
-- [ ] 判题超时（2026-12-20，DELL 机，网页判 1.1 超过 300 秒）：缓存与版本均正常，怀疑 VS Code 与判题同时加载 Mathlib 导致内存不足。
-      已修：超时后用 taskkill /T 结束整棵进程树（原先只结束 lake.exe，lean.exe 会残留）；超时提示给出原因与建议。
-      待办：在 DELL 机上运行 `lean-trainer doctor`，记录内存、lean 进程数和 Mathlib 加载耗时
-- [ ] M3：Windows 上 `lean-trainer serve` 能启动并自动打开浏览器；“在 VS Code 中打开”能拉起 VS Code（依赖 `code` 在 PATH 中）；判题时页面显示等待状态，长时间编译不超时
-
-- [ ] M2：`lean-trainer import problems/core --replace` 后 1.2/2.3/3.3/4.5 仍为 solution_ok（3.3 的参考证明改成了 ε = l − l/m，未在真机编译过）
-- [ ] M2：每道模板题各跑几次 `lean-trainer variant`，记录哪些参数组合下参考证明失败（失败会自动跳过，但应修模板或加 @where）
-
-- [ ] 在 Windows 上实跑 setup.cmd（脚本未在真实 PowerShell 中执行过）
-- [x] 真机首跑（Windows，Lean 4.36.0）：lake 能找到、Lean 报错格式 `file:行:列: error: ...` 解析正确
-- [ ] `lean-trainer doctor` 在 Windows 原生环境跑通（首跑因 lean_project 指向了上级目录而失败，已加检查）
-- [ ] `lean-trainer import problems/core` 实测：记录哪些参考证明未通过，修正后改为 solution_ok
-  - 不确定度较高：1.5（`Real.sqrt_le_iff` 名称）、4.1（`simpa` 形式）、4.2（`convert` 后的整理）、4.3（`div_pos_iff_of_pos_right`）、3.5（最后的 `field_simp`）
-- [ ] 确认真实 Lean 的 `#print axioms` 输出格式与 runner 的正则一致（含换行折行情况）
-- [x] 确认普通报错格式与多行续行解析正确（unknown module prefix 实例）
-- [ ] 确认带错误码的报错格式 `error(lean.xxx):` 能被正确解析
+- [x] lean-integration #1（2026-12-29）：原 20 题全部通过，用时约 4.5 分钟
+- [x] lean-integration #2（2026-12-29）：扩充后的 58 题全部通过（新增 38 题的参考证明一次通过）
+- [ ] 每次改动题库或 runner/judge 后：手动运行一次 lean-integration
+- [ ] 网页判题进度与“停止”（0.7.0）：已有 fake_lake 测试和截图检查；Windows 上停止时 taskkill /T 结束 lean.exe，
+      下次在 Windows 上用网页判题时顺便确认任务管理器里没有残留的 lean.exe
+- [ ] （发布后）在 DELL 机下载新版 exe 双击走一遍首次使用向导
+- [ ] （可选，用到时再验证）M4：`export --format game` 的结果放进 GameSkeleton 后 `lake build` 通过
+- [ ] （可选）在 Windows 上实跑 setup.cmd
 
 ## 下一步（路线图）
 
@@ -62,7 +54,7 @@
 - [x] M3 本地网页界面（见“已完成”）
 - [x] M3.1 网页显示练习文件内容（带行号），判题后高亮出错行，点报错位置跳转；从 VS Code 切回页面自动刷新
 - [x] 诊断：doctor 显示内存总量/可用量、正在运行的 lean 进程数与占用、import Mathlib 实际耗时；判题结果显示用时；超时提示附带当前资源状况
-- [ ] 判题进度流式输出（长时间编译时显示进度）
+- [x] 判题进度显示与停止按钮（0.7.0）
 - [x] 真实 Lean 集成测试：packaging/real_lean_check.py + lean-integration.yml（doctor、导入并校验全部参考证明、判题 sorry/写错/改题/正确、每道模板题生成变式、未解释报错清单）（0.6.0）
 - [x] 陈述被改动时指出第一处不同的行与字符，形近字符给出输入方法（stmtdiff.py），网页高亮该行（0.6.0）
 - [x] 网页“新手须知”：做题流程、VS Code 信任文件夹、完成标准、符号输入表、常见错误；首次打开自动显示（0.6.0）

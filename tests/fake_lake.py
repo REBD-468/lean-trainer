@@ -24,6 +24,7 @@ if os.environ.get("FAKE_LAKE_HANG"):
     # 模拟“lake 启动的 lean 卡住”：起一个长时间运行的子进程，并把它的 pid 写到文件里
     import subprocess
 
+    print("fake lake: hanging", flush=True)  # 让进度里能看到“已收到输出”
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
     open(os.environ["FAKE_LAKE_HANG"], "w").write(str(child.pid))
     child.wait()
