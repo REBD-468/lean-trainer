@@ -62,8 +62,10 @@ class Problem:
 
     def exercise_source(self) -> str:
         """生成给学习者的练习文件内容（证明为 sorry）。"""
+        # 用模块文档注释 /-! ... -/：math 模板的项目开启了 Mathlib 风格检查，
+        # 普通注释 /- ... -/ 放在 import 之后会触发 linter.style.header 警告
         banner = (
-            f"/- [lean-trainer] 题目 {self.id}：{self.title}\n"
+            f"/-! [lean-trainer] 题目 {self.id}：{self.title}\n"
             f"   {self.desc}\n"
             f"   只修改证明部分（sorry），不要改动陈述，否则判题不通过。 -/\n\n"
         )
