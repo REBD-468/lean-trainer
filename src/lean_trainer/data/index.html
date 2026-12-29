@@ -165,7 +165,8 @@
 <header>
   <div class="brand">lean<span>-</span>trainer</div>
   <div class="overall"><div class="meter"><i id="overallBar"></i></div><span id="overallText"></span></div>
-  <button class="btn primary" id="nextBtn">下一题 →</button>
+  <button class="btn" id="prevBtn" title="左侧列表中的上一题（只切换查看，不改动进度）" disabled>← 上一题</button>
+  <button class="btn primary" id="nextBtn" title="下一道还没通过的题">下一题 →</button>
 </header>
 <div class="layout">
   <aside id="list"></aside>
@@ -309,6 +310,7 @@ function renderMain() {
   if ($("#variantBtn")) $("#variantBtn").onclick = doVariant;
   if ($("#solBtn")) $("#solBtn").onclick = doSolution;
   setBusy(busy);
+  updatePrevBtn();
 }
 
 function srcHtml(src, chk) {
@@ -358,10 +360,11 @@ function checkHtml(r) {
 
 function setBusy(b) {
   busy = b;
-  document.querySelectorAll("main .btn, #nextBtn").forEach(x => { if (b) x.disabled = true; });
+  document.querySelectorAll("main .btn, #nextBtn, #prevBtn").forEach(x => { if (b) x.disabled = true; });
   if (!b && view) {  // 恢复正常的可用状态
     const hb = $("#hintBtn"); if (hb) hb.disabled = view.hints.length >= view.hints_total;
     ["#startBtn", "#variantBtn", "#solBtn", "#nextBtn"].forEach(s => { const e = $(s); if (e) e.disabled = false; });
+    updatePrevBtn();
     const cb = $("#checkBtn"); if (cb) cb.disabled = !view.file_exists;
   }
 }
@@ -409,6 +412,23 @@ async function doSolution() {
   if (r) { lastSolution[view.key] = r; renderMain(); }
 }
 
+// 左侧列表的显示顺序：每道母题后面跟着它的变式
+function listOrder() {
+  return state ? state.sets.flatMap(s => s.problems.flatMap(p => [p.key, ...p.variants.map(v => v.key)])) : [];
+}
+
+function prevKey() {
+  const key = view ? view.key : selected;
+  const order = listOrder();
+  const i = order.indexOf(key);
+  return i > 0 ? order[i - 1] : null;
+}
+
+function updatePrevBtn() {
+  const b = $("#prevBtn");
+  if (b) b.disabled = busy || !prevKey();
+}
+
 async function doNext() {
   if (busy) return;
   setBusy(true);
@@ -422,6 +442,7 @@ async function doNext() {
 }
 
 $("#nextBtn").onclick = doNext;
+$("#prevBtn").onclick = () => { const k = prevKey(); if (k && !busy) select(k); };
 
 // 从 VS Code 切回来时刷新题目（练习文件内容可能变了）
 window.addEventListener("focus", async () => {

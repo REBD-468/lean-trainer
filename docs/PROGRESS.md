@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-- 版本：0.5.0（M1–M5 全部实现；exe 需在 GitHub Actions 上首次构建验证）
+- 版本：0.5.1（M1–M5 全部完成；v0.5.0 的 exe 已由 GitHub Actions 发布）
 - 最后更新：2026-12-18 · 设备：cloud（Claude 工作区，未安装 Lean）
 - 测试：`pytest` 42 项全部通过（fake_lake 模拟）；打包后的二进制在 Linux 上冒烟测试通过（内置题库、变式、YAML、网页、首次使用向导）
 
@@ -28,8 +28,7 @@
 
 ## 待验证（需要装有 Lean + Mathlib 的机器）
 
-- [ ] M5：release #1（v0.5.0）在“打包”一步失败：PyInstaller 已打包成功，但 build.py 最后打印中文时，Windows 运行器的 cp1252 输出编码报 UnicodeEncodeError。
-      已修：build.py、smoke_config.py 强制 UTF-8 输出（本地用 PYTHONIOENCODING=cp1252 复现并验证）。待重新打 v0.5.0 标签确认，之后下载 exe 在 DELL 机双击走一遍向导
+- [x] M5：v0.5.0 的 lean-trainer.exe 已由 release 工作流发布（首次失败原因：build.py 打印中文时 Windows 运行器 cp1252 编码报错，已修）。待：在 DELL 机下载 exe 双击走一遍
 - [ ] （可选，用到时再验证）M4：把 `export --format game` 的结果放进 GameSkeleton，启用 mathlib 后 `lake build` 通过、MakeGame 无错误；本地跑起来试玩一关
       （注意：GameSkeleton 的 lean-toolchain 与本机练习项目可能不同版本，需要单独下载对应的 Mathlib 缓存）
 
@@ -59,6 +58,7 @@
 - [x] M3.1 网页显示练习文件内容（带行号），判题后高亮出错行，点报错位置跳转；从 VS Code 切回页面自动刷新
 - [x] 诊断：doctor 显示内存总量/可用量、正在运行的 lean 进程数与占用、import Mathlib 实际耗时；判题结果显示用时；超时提示附带当前资源状况
 - [ ] 判题进度流式输出（长时间编译时显示进度）
+- [x] 网页“上一题”按钮：按左侧列表顺序（含变式）切换查看，不改动进度；第一题时禁用（0.5.1）
 - [x] M5 打包：PyInstaller 单文件（packaging/build.py），内置 problems/ 与 examples/；`import --builtin`；
       双击 exe 进入 quickstart 向导（配置 Lean 项目 → 导入内置题库 → 打开网页，出错时保留窗口）；
       release.yml 在 windows-latest 测试、打包、冒烟测试，打 v* 标签自动发布 Release；docs/INSTALL-Windows.md 图文指南
