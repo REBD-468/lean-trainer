@@ -16,7 +16,9 @@
 - [x] 判题三规则：陈述未改、无 error/sorry、`#print axioms` 只含标准公理
 - [x] 报错词典 18 条（data/errors.toml，可在数据目录追加 errors.toml 覆盖）
 - [x] 分级提示、参考证明（查看会记录）、进度与常见错误统计
-- [x] 自带题库 20 题（problems/core），示例讲义 examples/sample_handout.md
+- [x] 自带题库 20 题（problems/core 01–04），示例讲义 examples/sample_handout.md
+- [x] 题库扩充到 58 题：05 逻辑与量词（9）、06 自然数求和与归纳（7）、07 集合与函数（9）、08 绝对值与不等式（7）、09 数列极限进阶（6）；新增模板题 5.8、6.4、6.5、7.8、8.2、8.4、9.3（共 11 道）。第 9 层沿用与第 3 层文字相同的 seq_limit，导出游戏时只保留一份
+- [ ] 新增 38 题的参考证明尚未在真实 Lean 上编译：推送后手动运行 lean-integration 验证，失败的题按摘要页逐个修。较不确定的引理名：9.2 `one_div_le_one_div_of_le`/`one_div_one_div`、9.4 `abs_abs_sub_abs_le_abs_sub`、8.1 `abs_sub_comm`；6.7 用 `rfl` 展开 fibo
 - [x] CI：GitHub Actions 在 Windows + Ubuntu 上跑 pytest
 - [x] M1 真机验证（Windows，Lean 4.36.0）：doctor 通过；题库 17 个参考证明全部编译通过（2.3 修正后）
 - [x] M2 变式题：templates.py（@param/@where、`/-{表达式}-/默认值` 保持文件可编译、`{{表达式}}`、AST 白名单求值、精确分数）；

@@ -29,8 +29,8 @@ def test_core_problems_parse():
         warns += w
     assert not warns, warns
     ids = [p.id for p in probs]
-    assert len(ids) == 20  # 3.1 是“写定义”练习，不单独成题
-    assert len(set(p.theorem_name for p in probs)) == 20
+    assert len(ids) == 58  # 3.1 是“写定义”练习，不单独成题
+    assert len(set(p.theorem_name for p in probs)) == 58
     assert all(p.problem_set == "core" for p in probs)
     by_id = {p.id: p for p in probs}
     assert by_id["2.3"].level == 2 and len(by_id["2.3"].hints) == 3
@@ -333,7 +333,7 @@ def test_import_builtin(tmp_path):
     import json
 
     bank = json.loads((tmp_path / "data" / "bank.json").read_text(encoding="utf-8"))
-    assert len(bank["problems"]) == 20
+    assert len(bank["problems"]) == 58
 
 
 def test_quickstart_wizard(tmp_path, monkeypatch, capsys):

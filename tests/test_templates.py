@@ -118,7 +118,7 @@ def test_core_templates_valid():
             validate(p)
             if p.params:
                 templ[p.id] = len(all_bindings(p))
-    assert set(templ) == {"1.2", "2.3", "3.3", "4.5"}
+    assert set(templ) == {"1.2", "2.3", "3.3", "4.5", "5.8", "6.4", "6.5", "7.8", "8.2", "8.4", "9.3"}
 
 
 def test_variant_cli_flow(tmp_path):

@@ -62,10 +62,10 @@ def test_page_and_state(server):
     code, html = _req(app, "/")
     assert code == 200 and app.token.encode() in html and b"__LEAN_TRAINER_TOKEN__" not in html
     code, st = _j(_req(app, "/api/state"))
-    assert code == 200 and st["totals"]["total"] == 20
+    assert code == 200 and st["totals"]["total"] == 58
     core = st["sets"][0]
     assert core["name"] == "core"
-    assert {p["id"] for p in core["problems"] if p["template"]} == {"1.2", "2.3", "3.3", "4.5"}
+    assert {p["id"] for p in core["problems"] if p["template"]} == {"1.2", "2.3", "3.3", "4.5", "5.8", "6.4", "6.5", "7.8", "8.2", "8.4", "9.3"}
 
 
 def test_security(server):

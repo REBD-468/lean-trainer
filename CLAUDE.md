@@ -46,7 +46,7 @@ packaging/          PyInstaller 打包（build.py、entry.py）与 CI 冒烟测�
                     lean-integration.yml（真实 Lean + Mathlib 集成测试：手动 / v* 标签 / 每周一）
 packaging/real_lean_check.py  集成测试脚本：校验全部参考证明、判题对/错/改题、每道模板题生成变式
   store.py          bank.json / progress.json
-problems/core/      自带 20 题（格式1）
+problems/core/      自带 58 题（格式1，九层：01–04 原始讲义，05–09 扩充）
 examples/           格式3 示例讲义
 tests/              pytest；fake_lake.py 模拟 Lean 输出，CI 不需要装 Lean
 docs/FORMAT.md      题目格式说明

@@ -75,7 +75,7 @@ Lean 项目路径：C:\lean\practice
 ✓ 已保存配置：C:\Users\you\AppData\Roaming\lean-trainer\config.toml
 
 正在导入内置题库（先跳过 Lean 校验，几秒就好）…
-导入完成：新增/更新 20，跳过 0，失败 0。题库共 20 题。
+导入完成：新增/更新 58，跳过 0，失败 0。题库共 58 题。
 
 lean-trainer 网页界面已启动：http://127.0.0.1:8765/
 ```

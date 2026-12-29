@@ -84,10 +84,10 @@ def test_split_statement_decl():
 def test_build_game_core():
     core = _core()
     g = exporters.build_game(core, ["core"])
-    assert [w.ident for w in g.worlds] == ["W_core_1", "W_core_2", "W_core_3", "W_core_4"]
+    assert [w.ident for w in g.worlds] == ["W_core_1", "W_core_2", "W_core_3", "W_core_4", "W_core_5", "W_core_6", "W_core_7", "W_core_8", "W_core_9"]
     assert sorted(s.split("（")[0] for s in g.skipped) == ["core/1.4", "core/4.4", "core/4.6"]
     files = g.files
-    assert "Dependency W_core_1 → W_core_2 → W_core_3 → W_core_4" in files["Game.lean"]
+    assert "Dependency " + " → ".join(f"W_core_{i}" for i in range(1, 10)) in files["Game.lean"]
     assert files["Game.lean"].rstrip().endswith("MakeGame")
     lvl = files["Game/Levels/W_core_1/L02_1_2.lean"]  # 1.2 是模板题 → 默认实例
     assert 'World "W_core_1"' in lvl and "Level 2" in lvl
@@ -101,6 +101,7 @@ def test_build_game_core():
     assert "def seq_limit" in files["Game/Defs.lean"]
     assert "def seq_limit" not in files["Game/Levels/W_core_3/L01_3_2.lean"]
     # 每个世界文件导入自己的全部关卡
+    assert files["Game/Defs.lean"].count("def seq_limit") == 1  # 第 3、9 层同一定义只导出一次
     w3 = files["Game/Levels/W_core_3.lean"]
     assert w3.count("import Game.Levels.W_core_3.") == 4
     # 每个用到的策略只在第一次出现的关卡里 NewTactic，并且都有 TacticDoc
@@ -116,7 +117,7 @@ def test_build_game_core():
 def test_build_game_include_unsolved():
     g = exporters.build_game(_core(), ["core"], include_unsolved=True)
     assert not g.skipped
-    assert sum(len(w.problems) for w in g.worlds) == 20
+    assert sum(len(w.problems) for w in g.worlds) == 58
     lvl = next(c for f, c in g.files.items() if f.endswith("_1_4.lean"))
     assert "\n  sorry" in lvl
 
@@ -133,13 +134,13 @@ def test_cli_export(tmp_path, capsys):
     assert main(c + ["export", "--format", "json", "-o", str(tmp_path / "x.json")]) == 1
     assert main(c + ["export", "--format", "json", "--set", "core", "-o", str(tmp_path / "core.json")]) == 0
     data = json.loads((tmp_path / "core.json").read_text(encoding="utf-8"))
-    assert data["set"] == "core" and len(data["problems"]) == 20
+    assert data["set"] == "core" and len(data["problems"]) == 58
     assert main(c + ["export", "--format", "game", "-o", str(tmp_path / "game")]) == 0
     assert (tmp_path / "game" / "Game.lean").is_file()
     assert (tmp_path / "game" / "LEAN_TRAINER_EXPORT.md").is_file()
-    # 两个题集 → 5 个世界（core 4 个 + 讲义 1 个）
+    # 两个题集 → 10 个世界（core 9 个 + 讲义 1 个）
     out = capsys.readouterr().out
-    assert "5 个世界" in out
+    assert "10 个世界" in out
     assert main(c + ["export", "--format", "game", "-o", str(tmp_path / "game")]) == 1  # 非空目录
     # 再导入：换个题集名
     assert main(c + ["import", str(tmp_path / "core.json"), "--set", "copy"]) == 0
