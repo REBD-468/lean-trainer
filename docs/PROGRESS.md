@@ -28,7 +28,8 @@
 
 ## 待验证（需要装有 Lean + Mathlib 的机器）
 
-- [ ] 首次手动运行 lean-integration 工作流，确认在 GitHub 的 Linux 机器上能装好 Lean + Mathlib 并全部通过；之后真实 Lean 相关的验证都看这个工作流
+- [x] lean-integration #1（2026-12-29，手动触发）在真实 Lean + Mathlib 上全部通过，用时约 4.5 分钟；之后真实 Lean 相关的验证都看这个工作流
+- [x] 工作流升级到 Node 24 版本的 actions：checkout@v5、setup-python@v6、upload-artifact@v6、action-gh-release@v3（消除 Node 20 弃用警告）
 
 - [x] M5：v0.5.0 的 lean-trainer.exe 已由 release 工作流发布（首次失败原因：build.py 打印中文时 Windows 运行器 cp1252 编码报错，已修）。待：在 DELL 机下载 exe 双击走一遍
 - [ ] （可选，用到时再验证）M4：把 `export --format game` 的结果放进 GameSkeleton，启用 mathlib 后 `lake build` 通过、MakeGame 无错误；本地跑起来试玩一关
